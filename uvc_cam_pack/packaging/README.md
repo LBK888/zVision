@@ -24,7 +24,7 @@ $env:PYINSTALLER_CONFIG_DIR = "$PWD\.cache\pyinstaller"
 .\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --workpath build/windows packaging/windows.spec
 ```
 
-Output: `dist/UVC-Lab-0.1.0-Windows-x64.exe`.
+Output: `dist/UVC-Lab-0.2.0-Windows-x64.exe`.
 The spec isolates DLL search paths from unrelated developer tools. Keep
 `--clean` when rebuilding after a change to native dependencies.
 
@@ -32,7 +32,7 @@ Use `Start-Process -Wait` for the windowed executable in scripts. Its explicit
 self-test writes a structured report and data to the chosen directory:
 
 ```powershell
-$exe = (Resolve-Path dist/UVC-Lab-0.1.0-Windows-x64.exe).Path
+$exe = (Resolve-Path dist/UVC-Lab-0.2.0-Windows-x64.exe).Path
 Start-Process -FilePath $exe -ArgumentList '--self-test', 'G:\uvc-release-test' -Wait -WindowStyle Hidden
 Get-Content G:\uvc-release-test\self-test.json
 ```

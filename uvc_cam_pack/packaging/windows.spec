@@ -48,6 +48,6 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, a.binaries, a.datas, [],
-          name='UVC-Lab-0.1.0-Windows-x64', debug=False, bootloader_ignore_signals=False,
+          name='UVC-Lab-0.2.0-Windows-x64', debug=False, bootloader_ignore_signals=False,
           strip=False, upx=False, console=False, disable_windowed_traceback=False,
           runtime_tmpdir=None)

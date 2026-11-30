@@ -201,10 +201,14 @@ class CaptureSession:
                 processed_path = (relative/tile.key/(filename+"."+s.image_format)).as_posix()
                 write_image(self.store.path/processed_path, tile.image, s.jpeg_quality)
                 packet.outputs.append(processed_path)
+            video_ref = {}
             if s.video:
                 if stream not in self.videos:
                     self.videos[stream] = VideoSink(self.store.path/"videos"/stream/"capture", cfg, (tile.image.shape[1], tile.image.shape[0]))
-                self.videos[stream].write(tile.image, packet.monotonic)
+                address = self.videos[stream].write(tile.image, packet.monotonic)
+                if address:
+                    path, index = address
+                    video_ref = {"video_path": path.relative_to(self.store.path).as_posix(), "video_frame": index}
                 if cfg.hardware.enabled:
                     # Complete the current target's file before allowing movement.
                     self.videos[stream]._close_segment()
@@ -215,7 +219,7 @@ class CaptureSession:
             mask_path = (Path("masks")/stream/((filename if dynamic_mask else "valid")+".png")).as_posix()
             if not (self.store.path/mask_path).exists():
                 write_image(self.store.path/mask_path, tile.valid_mask)
-            meta = {"camera": packet.camera, "target": packet.target, "roi": tile.key,
+            meta = {**video_ref, "camera": packet.camera, "target": packet.target, "roi": tile.key,
                     "camera_controls": packet.controls,
                     "sensor_to_tile": tile.sensor_to_tile, "bounds": tile.bounds, "valid_mask": mask_path,
                     "geometry": geometry, "source_size": [packet.image.shape[1], packet.image.shape[0]]}

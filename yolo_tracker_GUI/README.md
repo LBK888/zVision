@@ -5,7 +5,7 @@
 >
 > **本工具已 deprecated，新的攝影與追蹤分析請改用 [UVC Lab／uvc_cam_pack](../uvc_cam_pack/readme_TW.md)。** 舊版保留供既有實驗參考。
 >
-> [Download the Windows single-file EXE](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.1.0) · [English guide](../uvc_cam_pack/README.md) · [繁體中文說明](../uvc_cam_pack/readme_TW.md)
+> [Download the Windows single-file EXE](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.0) · [English guide](../uvc_cam_pack/README.md) · [繁體中文說明](../uvc_cam_pack/readme_TW.md)
 
 The documentation below describes the legacy application.
 

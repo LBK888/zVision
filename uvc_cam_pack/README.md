@@ -8,7 +8,7 @@
 
 ## Windows: download and run
 
-Download **`UVC-Lab-0.1.0-Windows-x64.exe`** from the [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.1.0). Run it directly; Python and a separate FFmpeg installation are not required.
+Download **`UVC-Lab-0.2.0-Windows-x64.exe`** from the [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.0). Run it directly; Python and a separate FFmpeg installation are not required.
 
 The Windows x64 CPU build includes PyQt6, PyTorch, Ultralytics, FFmpeg, and default **YOLO26 segmentation and pose** weights. Custom models can be selected in the interface. For CUDA, run the source with the appropriate CUDA-enabled PyTorch installation.
 
@@ -33,7 +33,7 @@ Try the interface without hardware:
 .\.venv\Scripts\python.exe -m uvc_lab --demo
 ```
 
-For the EXE, run `UVC-Lab-0.1.0-Windows-x64.exe --demo` or choose **Use simulated cameras**. Simulation is labeled and is never presented as a physical camera measurement.
+For the EXE, run `UVC-Lab-0.2.0-Windows-x64.exe --demo` or choose **Use simulated cameras**. Simulation is labeled and is never presented as a physical camera measurement.
 
 ## Workflow
 
@@ -142,3 +142,9 @@ python tools/smoke_yolo.py --consensus rotation
 ```
 
 Source smoke tests download official weights on first use. The EXE includes the default segmentation/pose weights. See [Windows build instructions](packaging/README.md) and [third-party provenance](THIRD_PARTY.md).
+
+## Video, reports and agents
+
+Select **Save video only** in Acquisition & storage. MP4 uses H.264 (CRF and bitrate cap), AVI uses high-quality MJPEG, and MKV uses pixel-lossless FFV1. Set playback FPS and segment duration. For subsequent analysis, select the entire capture run directory. New runs index each encoded observation by segment and frame.
+
+[Agent setup and Excel schema](docs/agents.md)

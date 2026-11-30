@@ -1,15 +1,25 @@
 # 交付驗證紀錄
 
+## 0.2.0（2026-12-01）
+
+- Windows 原始碼回歸測試共 60 項通過。[JUnit 報告](test-results.xml)
+- 以 160 × 120、30 FPS 模擬相機錄製 MP4、AVI、MKV，三者在 20 FPS 輸出各取得 22 筆可讀取的觀測。逐張比對跨分段分析所使用的取得時間，並驗證 MKV FFV1 解碼後的像素完全一致。
+- 真實 YOLO26 pose 與 segmentation 權重分析三張相同範例影像，共得到 153 筆關鍵點及 11,154 個輪廓頂點。de-Dimension 提交 `453c5e6` 的工作表讀取、欄位偵測和軌跡組裝程式從首張工作表取得 6 條軌跡、18 筆觀測。
+- Python MCP SDK 經 stdio 完成工具探索、設定驗證、模擬錄影、分析及 Excel 重匯出。實體 UVC 相機、馬達與長時間壓力測試仍待現場驗收。
+
+## 0.1.0 歷史紀錄
+
+
 驗證日期：2026-10-21（Asia/Taipei）。這是可執行的整合版本 0.1.0；實體相機與馬達的驗收另列於下方。
 
-## 自動化測試
+## 0.1.0 自動化測試
 
 ```text
 .venv\Scripts\python.exe -m pytest -q --basetemp .cache/pytest-release-final --junitxml=docs/test-results.xml
 58 passed in 6.90s
 ```
 
-機器可讀結果：[test-results.xml](test-results.xml)。環境記錄：[tested-environment.json](tested-environment.json)。
+該版環境記錄：[tested-environment.json](tested-environment.json)。
 
 涵蓋：
 

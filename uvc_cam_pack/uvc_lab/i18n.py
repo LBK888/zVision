@@ -1,6 +1,8 @@
 """All product UI strings are kept together; identifiers and API keys stay stable."""
 
 TEXT = {
+    "video_only": ("只儲存影片", "Save video only", "動画のみ保存"),
+    "bitrate": ("MP4 位元率上限 (Mbps)", "MP4 bitrate cap (Mbps)", "MP4 最大ビットレート (Mbps)"),
     "app": ("UVC Lab · 科學影像工作站", "UVC Lab · Scientific imaging", "UVC Lab · 科学画像ワークステーション"),
     "tagline": ("從拍攝到可重現的分析", "From acquisition to reproducible analysis", "撮影から再現可能な解析へ"),
     "devices": ("01  相機與效能", "01  Cameras & performance", "01  カメラと性能"),

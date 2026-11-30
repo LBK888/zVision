@@ -41,7 +41,7 @@ if license_path.is_file():
     shutil.copy2(license_path, dest/"FFmpeg-LICENSE.txt")
 (dest/"component-versions.json").write_text(json.dumps(provenance, ensure_ascii=False, indent=2), encoding="utf-8")
 shutil.copy2(ROOT/"THIRD_PARTY.md", dest/"THIRD_PARTY.md")
-output = ROOT/"dist"/"UVC-Lab-0.1.0-third-party-notices.zip"
+output = ROOT/"dist"/"UVC-Lab-0.2.0-third-party-notices.zip"
 output.parent.mkdir(exist_ok=True)
 with ZipFile(output, "w", ZIP_DEFLATED) as bundle:
     for path in dest.rglob("*"):

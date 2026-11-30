@@ -6,9 +6,9 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root = Path(__file__).resolve().parents[1]
 destination = root/"dist"
 destination.mkdir(exist_ok=True)
-archive = destination/"uvc-lab-0.1.0-source.zip"
+archive = destination/"uvc-lab-0.2.0-source.zip"
 files = [root/name for name in ["README.md", "readme_TW.md", "THIRD_PARTY.md", "pyproject.toml", "requirements.txt", "start.bat", "install.ps1", ".gitignore"]]
-for directory in ["uvc_lab", "tests", "tools", "docs", "examples", "profiles", "packaging"]:
+for directory in ["uvc_lab", "tests", "tools", "docs", "examples", "profiles", "packaging", "skills"]:
     files.extend(p for p in (root/directory).rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
 with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
     for path in sorted(set(files)):

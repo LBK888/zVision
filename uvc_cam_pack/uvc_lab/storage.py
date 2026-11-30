@@ -93,7 +93,7 @@ def estimate_storage(config: AppConfig, free_bytes: int | None = None) -> dict:
         total_rate += frame_bytes*rate
         if s.video:
             video_time_ratio = 1 if c.mode == "continuous" else rate/s.video_fps
-            if s.video_container == "avi":
+            if s.video_container in ("avi", "mkv"):
                 total_rate += w*h*3*area_fraction*1.1*s.video_fps*video_time_ratio
             else:
                 total_rate += s.video_bitrate_mbps*1e6/8*cells*video_time_ratio*1.05
@@ -229,6 +229,8 @@ class VideoSink:
         if s.video_container == "mp4":
             args += ["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(s.video_crf),
                      "-maxrate", f"{s.video_bitrate_mbps}M", "-bufsize", f"{s.video_bitrate_mbps*2}M", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        elif s.video_container == "mkv":
+            args += ["-c:v", "ffv1", "-level", "3", "-pix_fmt", "bgr0"]
         else:
             args += ["-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj444p"]
         args += [str(temp)]
@@ -243,16 +245,19 @@ class VideoSink:
         if image.shape[:2] != (self.size[1], self.size[0]):
             raise ValueError("Video frame size changed")
         self.process.stdin.write(np.ascontiguousarray(image).tobytes())
+        address = (self.video_path, self.local_frames)
         self.frames += 1
         self.local_frames += 1
         if self.local_frames >= max(1, round(self.config.storage.segment_s*self.config.storage.video_fps)):
             self._close_segment()
+        return address
 
     def write(self, image: np.ndarray, timestamp: float):
+        address = None
         if self.origin is None:
             self.origin = timestamp
         if self.config.capture.mode == "timelapse":
-            self._write(image)
+            address = self._write(image)
         else:
             index = int((timestamp-self.origin)*self.config.storage.video_fps+1e-6)
             if index < self.frames:
@@ -264,8 +269,9 @@ class VideoSink:
                 while self.frames < index and self.last is not None:
                     self._write(self.last)
                     self.duplicates += 1
-                self._write(image)
+                address = self._write(image)
         self.last = image.copy()
+        return address
 
     def _close_segment(self):
         if self.process is None:
@@ -291,11 +297,23 @@ class VideoSink:
         return {"frames": self.frames, "duplicates": self.duplicates, "dropped_by_resampler": self.dropped, "segments": self.part+1}
 
 
+def segment_contours(measurement):
+    if measurement.get("mask_bits"):
+        from .analysis import decode_mask
+        mask = decode_mask(measurement["mask_bits"]).astype(np.uint8)
+        contours, hierarchy = cv2.findContours(mask, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+        for i, contour in enumerate(contours):
+            yield i, int(hierarchy[0, i, 3]), contour.reshape(-1, 2)
+    elif measurement.get("polygon"):
+        yield 0, -1, measurement["polygon"]
+
+
 def export_excel(run_path: Path) -> Path:
     from openpyxl import Workbook
     from openpyxl.chart import LineChart, Reference
     db = sqlite3.connect(run_path/"records.sqlite")
     book = Workbook(write_only=True)
+    spots = book.create_sheet("Spots")
     frames = book.create_sheet("Frames")
     frames.append(["stream", "sequence", "unix_s", "raw", "processed", "metadata_json"])
     detections = book.create_sheet("Detections")
@@ -311,6 +329,15 @@ def export_excel(run_path: Path) -> Path:
         "Tracks": ["stream", "sequence", "unix_s", "track_id", "payload_json"],
         "Environment": ["unix_s", "temperature_C", "humidity_percent", "source_line"],
     }
+    headers.update({
+        "Spots": ["TRACK_ID", "POSITION_X", "POSITION_Y", "POSITION_T", "FRAME", "AREA", "stream"],
+        "Keypoints": ["stream", "sequence", "unix_s", "object", "track_id", "model", "class", "index", "label", "x_px", "y_px", "confidence", "positive"],
+        "Segments": ["stream", "sequence", "unix_s", "object", "track_id", "model", "class", "contour", "parent_contour", "vertex", "x_px", "y_px", "positive"],
+    })
+    for key in ("Spots", "Keypoints", "Segments"):
+        sheets[key] = spots if key == "Spots" else book.create_sheet(key)
+        sheets[key].append(headers[key])
+        row_counts[key] = parts[key] = 1
     def sensor_chart(sheet, rows):
         if rows <= 2:
             return
@@ -335,6 +362,21 @@ def export_excel(run_path: Path) -> Path:
             append("Frames", [stream, seq, ts, raw, processed, meta])
             for idx, det in enumerate(json.loads(ds)):
                 append("Detections", [stream, seq, ts, idx, det["label"], det["confidence"], *det["bbox"], det.get("area_px2"), det.get("area_um2"), json.dumps(det, ensure_ascii=False)[:32767]])
+                track_id = det.get("track_id")
+                if track_id is not None and det.get("positive", True) and not det.get("inferred"):
+                    x1, y1, x2, y2 = det["bbox"]
+                    append("Spots", [f"{stream}/{track_id}", (x1+x2)/2, (y1+y2)/2,
+                                     json.loads(meta).get("elapsed_s", ts), seq, det.get("area_px2"), stream])
+                for measurement in det.get("measurements") or [det]:
+                    prefix = [stream, seq, ts, idx, track_id, measurement.get("model"), measurement.get("label")]
+                    positive = measurement.get("positive", True)
+                    labels = measurement.get("keypoint_labels") or []
+                    for i, point in enumerate(measurement.get("keypoints") or []):
+                        label = labels[i] if i < len(labels) else f"keypoint_{i}"
+                        append("Keypoints", [*prefix, i, label, *point[:2], point[2] if len(point)>2 else None, positive])
+                    for contour, parent, vertices in segment_contours(measurement):
+                        for i, (x, y) in enumerate(vertices):
+                            append("Segments", [*prefix, contour, parent, i, float(x), float(y), positive])
             for track in json.loads(ts_data):
                 append("Tracks", [stream, seq, ts, track["id"], json.dumps(track, ensure_ascii=False)[:32767]])
         # Write-only rows bound memory even for multi-day experiments.
@@ -345,7 +387,12 @@ def export_excel(run_path: Path) -> Path:
             append("Environment", list(row))
         sensor_chart(sheets["Environment"], row_counts["Environment"])
         dest = run_path/"report.xlsx"
-        book.save(dest)
+        temp = dest.with_name(f".report-{uuid.uuid4().hex}.xlsx")
+        try:
+            book.save(temp)
+            os.replace(temp, dest)
+        finally:
+            temp.unlink(missing_ok=True)
         return dest
     finally:
         db.close()

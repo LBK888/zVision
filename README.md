@@ -9,7 +9,7 @@ license: apache-2.0
 
 - [UVC Lab documentation — English](uvc_cam_pack/README.md)
 - [UVC Lab 使用說明 — 台灣繁體中文](uvc_cam_pack/readme_TW.md)
-- [Windows x64 single-file EXE](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.1.0) — CPU build with PyQt6, YOLO26 segmentation/pose weights, and FFmpeg; no Python installation required.
+- [Windows x64 single-file EXE](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.0) — CPU build with PyQt6, YOLO26 segmentation/pose weights, and FFmpeg; no Python installation required.
 
 UVC Lab integrates multi-camera capture, camera mode/FPS measurement, scientific exposure controls, plate ROIs, correction, raw/processed recording, multi-model YOLO26 analysis, UKF/SORT/ByteTrack tracking, reproducibility records, and an ESP32/Pi/PC motion-controller handshake. Its interface supports Traditional Chinese (Taiwan), English, and Japanese.
 

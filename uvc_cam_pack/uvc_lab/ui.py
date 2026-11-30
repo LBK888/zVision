@@ -571,13 +571,19 @@ class MainWindow(QMainWindow):
         s = self.group(layout, "output")
         self.output_edit = self.line(s, "output", "storage.directory")
         s.addRow(self.button("browse", self.choose_output))
-        self.check(s, "raw", "storage.raw")
-        self.check(s, "processed", "storage.processed")
+        raw = self.check(s, "raw", "storage.raw")
+        processed = self.check(s, "processed", "storage.processed")
         self.combo(s, "image_format", "storage.image_format", [(x, None) for x in ["png", "tiff", "jpg"]])
-        self.check(s, "video", "storage.video")
-        self.combo(s, "container", "storage.video_container", [(x, None) for x in ["mp4", "avi"]])
+        video = self.check(s, "video", "storage.video")
+        def video_only():
+            raw.setChecked(False)
+            processed.setChecked(False)
+            video.setChecked(True)
+        s.addRow(self.button("video_only", video_only))
+        self.combo(s, "container", "storage.video_container", [(x, None) for x in ["mp4", "avi", "mkv"]])
         self.spin(s, "video_fps", "storage.video_fps", .01, 500, 3)
         self.spin(s, "crf", "storage.video_crf", 0, 51, 0)
+        self.spin(s, "bitrate", "storage.video_bitrate_mbps", 0.1, 1000)
         self.spin(s, "segment", "storage.segment_s", 1, 86400)
         self.spin(s, "reserve", "capture.min_free_gb", 0, 1e6)
         self.hint(layout, "space_hint")
@@ -590,8 +596,8 @@ class MainWindow(QMainWindow):
 
     def analysis_page(self):
         widget, layout = self.page("model_hint")
-        self.models = QTableWidget(0, 3)
-        self.models.setHorizontalHeaderLabels([self.t("model_path"), self.t("task"), self.t("confidence")])
+        self.models = QTableWidget(0, 4)
+        self.models.setHorizontalHeaderLabels([self.t("model_path"), self.t("task"), self.t("confidence"), self.t("keypoints")])
         self.models.horizontalHeader().setStretchLastSection(True)
         self.models.setColumnWidth(0, 245)
         self.models.setMaximumHeight(160)
@@ -697,6 +703,7 @@ class MainWindow(QMainWindow):
             m.path = self.models.item(row, 0).text().strip()
             m.task = self.models.item(row, 1).text().strip()
             m.confidence = float(self.models.item(row, 2).text())
+            m.keypoint_labels = [x.strip() for x in self.models.item(row, 3).text().split(",") if x.strip()]
             models.append(m)
         self.config.analysis.models = models
         if self.config.analysis.pixel_size_um == 0:
@@ -957,7 +964,7 @@ class MainWindow(QMainWindow):
     def insert_model(self, model):
         row = self.models.rowCount()
         self.models.insertRow(row)
-        for col, text in enumerate([model.path, model.task, str(model.confidence)]):
+        for col, text in enumerate([model.path, model.task, str(model.confidence), ", ".join(model.keypoint_labels)]):
             self.models.setItem(row, col, QTableWidgetItem(text))
 
     def add_model(self):
@@ -1248,7 +1255,9 @@ class MainWindow(QMainWindow):
         if self.review_run is None or not stream:
             return
         with sqlite3.connect(self.review_run/"records.sqlite") as db:
-            self.review_rows = [row[0] for row in db.execute("SELECT id FROM frames WHERE stream=? ORDER BY timestamp,id", (stream,))]
+            self.review_rows = [row[0] for row in db.execute(
+                "SELECT id FROM frames WHERE stream=? AND (processed_path != '' OR raw_path != '' OR "
+                "json_extract(metadata, '$.video_frame') IS NOT NULL) ORDER BY timestamp,id", (stream,))]
         self.seek.setRange(0, max(0, len(self.review_rows)-1))
         self.seek.setValue(0)
         self.show_review_frame(0)
@@ -1260,9 +1269,21 @@ class MainWindow(QMainWindow):
             with sqlite3.connect(self.review_run/"records.sqlite") as db:
                 row = db.execute("SELECT stream,timestamp,raw_path,processed_path,metadata,detections,tracks FROM frames WHERE id=?", (self.review_rows[index],)).fetchone()
             stream, timestamp, raw, processed, meta, ds, tracks = row
-            path = self.review_run/(processed or raw)
-            image = read_image(path)
             metadata, ds, tracks = json.loads(meta), json.loads(ds), json.loads(tracks)
+            path = self.review_run/(processed or raw or metadata["video_path"])
+            if processed or raw:
+                image = read_image(path)
+            else:
+                decoder = cv2.VideoCapture(str(path))
+                try:
+                    decoder.set(cv2.CAP_PROP_POS_FRAMES, metadata["video_frame"])
+                    ok, image = decoder.read()
+                    if not ok:
+                        raise ValueError(f"Cannot decode {path}")
+                    w, h = metadata["tile_size"]
+                    image = image[:h, :w]
+                finally:
+                    decoder.release()
             elapsed = metadata.get("elapsed_s", timestamp)
             self.review_record = image, ds, tracks, elapsed
             self.canvas.set_image(render(image, [d for d in ds if d.get("positive", True)], tracks, elapsed, self.config.analysis))

@@ -10,7 +10,7 @@
 
 ## 直接啟動
 
-Windows 使用者可從 [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.1.0) 下載 **`UVC-Lab-0.1.0-Windows-x64.exe`**，直接執行，不需另外安裝 Python 或 FFmpeg。單檔 CPU 版內含預設 YOLO26 segmentation／pose 權重；自訓模型可在介面選取。需要 CUDA 時請使用原始碼與對應的 CUDA PyTorch。
+Windows 使用者可從 [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.0) 下載 **`UVC-Lab-0.2.0-Windows-x64.exe`**，直接執行，不需另外安裝 Python 或 FFmpeg。單檔 CPU 版內含預設 YOLO26 segmentation／pose 權重；自訓模型可在介面選取。需要 CUDA 時請使用原始碼與對應的 CUDA PyTorch。
 
 EXE 啟動時會解壓執行環境到暫存目錄，請保留足夠暫存空間並等待啟動。快取、日誌與預設相對輸出目錄位於 `%LOCALAPPDATA%\UVC Lab`；實驗影像可另選硬碟。此版本未做程式碼簽章，可對照 Release 的 SHA-256 檢查下載完整性。
 
@@ -128,3 +128,9 @@ python tools/smoke_yolo.py --consensus rotation
 ```
 
 smoke 測試第一次會下載官方模型權重；正式實驗可先準備模型以離線執行。套件與原始碼授權來源見 [THIRD_PARTY.md](THIRD_PARTY.md)。
+
+## 影片、分析報表與 Agent
+
+在「拍攝與儲存」按「只儲存影片」，選 MP4（H.264，可調 CRF 與位元率上限）、AVI（高品質 MJPEG）或 MKV（FFV1 無損）。可設定輸出 FPS 與每段長度。分析時選取整個新版錄製資料夾以保留時間與 ROI。Excel 第一張 Spots 可直接載入 de-Dimension 的座標表模式；Keypoints 與 Segments 分別列出姿態及輪廓座標。自訓 pose 模型可在模型表格依訓練順序輸入逗號分隔的關鍵點名稱。
+
+[Agent 安裝、CLI 指令與 Excel 欄位](docs/agents.md)

@@ -37,10 +37,16 @@
       "ja"
     ],
     "capture": {
-      "path": "<self-test>/runs/20261021_102044_experiment_c3541fba",
+      "path": "<self-test>/runs/20261201_033709_experiment_50090c94",
       "frames": 4
     },
     "avi": {
+      "frames": 1,
+      "duplicates": 0,
+      "dropped_by_resampler": 0,
+      "segments": 1
+    },
+    "ffv1": {
       "frames": 1,
       "duplicates": 0,
       "dropped_by_resampler": 0,
@@ -55,6 +61,7 @@
             "task": "segment",
             "confidence": 0.25,
             "classes": [],
+            "keypoint_labels": [],
             "class_map": {}
           },
           "resolved_path": "<bundled>/models/yolo26n-seg.pt",
@@ -148,6 +155,7 @@
             "task": "pose",
             "confidence": 0.25,
             "classes": [],
+            "keypoint_labels": [],
             "class_map": {}
           },
           "resolved_path": "<bundled>/models/yolo26n-pose.pt",
@@ -158,31 +166,29 @@
         }
       ]
     },
-    "camera_scan": []
+    "somtrack": {
+      "revision": "453c5e6ac93030892373d9294dac28dfff8331a4",
+      "spots": 18,
+      "tracks": 6,
+      "keypoints": 153,
+      "vertices": 11154
+    }
   },
   "frozen": true,
-  "validation_date": "2026-10-21",
-  "platform": "Windows-11-10.0.26200-SP0",
+  "validation_date": "2026-12-01",
+  "physical_camera_validation": false,
   "artifact": {
-    "name": "UVC-Lab-0.1.0-Windows-x64.exe",
-    "size_bytes": 475965403,
-    "sha256": "aac1c5f60bacede304d96287395234c471de2350300fb9712b98b34d2e58d581"
+    "name": "UVC-Lab-0.2.0-Windows-x64.exe",
+    "size_bytes": 475970958,
+    "sha256": "a3bdc02c299c803a12f4f920da190bc13281735e54223990e65830cfc9a7daba"
   },
   "packages": {
     "PyInstaller": "6.22.3",
-    "pyinstaller-hooks-contrib": "2026.9",
     "PyQt6": "6.11.0",
-    "PyQt6-Qt6": "6.11.0",
     "torch": "2.11.0",
-    "torchvision": "0.26.0",
     "ultralytics": "8.4.45",
     "opencv-python": "4.13.0.92",
     "numpy": "2.4.4",
-    "scipy": "1.17.1",
-    "openpyxl": "3.1.5",
-    "pyserial": "3.5",
-    "cv2-enumerate-cameras": "1.4.0"
-  },
-  "physical_camera_validation": false,
-  "test_environment": "Only Windows system directories on PATH; no external Python or FFmpeg on PATH. Fresh application data directory."
+    "openpyxl": "3.1.5"
+  }
 }

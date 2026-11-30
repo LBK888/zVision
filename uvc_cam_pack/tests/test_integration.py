@@ -275,3 +275,59 @@ def test_video_timestamp_resampling_and_finalization(tmp_path, container):
     assert cap.get(cv2.CAP_PROP_FRAME_COUNT) == 5
     assert cap.get(cv2.CAP_PROP_FPS) == pytest.approx(10)
     cap.release()
+
+def test_excel_pose_and_all_mask_contours(tmp_path):
+    from openpyxl import load_workbook
+    from uvc_lab.analysis import encode_mask
+    from uvc_lab.storage import RunStore
+
+    config = configuration(tmp_path)
+    store = RunStore(config, "analysis")
+    mask = np.zeros((20, 30), bool)
+    mask[2:14, 1:15] = True
+    mask[5:9, 5:9] = False
+    mask[16:19, 22:26] = True
+    det = {"label": "fish", "confidence": .9, "bbox": [0, 0, 28, 20], "track_id": 7,
+           "measurements": [{"model": "custom-pose", "keypoints": [[2, 3, .8], [7, 9, .6]],
+                             "keypoint_labels": ["head", "tail"]},
+                            {"model": "custom-seg", "mask_bits": encode_mask(mask)}]}
+    for stream in ("camera-a", "camera-b"):
+        store.frame(stream, 1, 100., 50., "", "", {"elapsed_s": .25}, [det])
+    store.finish("completed", {})
+    book = load_workbook(export_excel(store.path), read_only=True)
+    try:
+        assert book.sheetnames[0] == "Spots"
+        spots = list(book["Spots"].values)[1:]
+        assert [r[:4] for r in spots] == [("camera-a/7", 14, 10, .25), ("camera-b/7", 14, 10, .25)]
+        points = list(book["Keypoints"].values)[1:]
+        assert [r[8:12] for r in points[:2]] == [("head", 2, 3, .8), ("tail", 7, 9, .6)]
+        contours = list(book["Segments"].values)[1:]
+        assert len({r[7] for r in contours}) == 3
+        assert any(r[8] >= 0 for r in contours)
+    finally:
+        book.close()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="FFmpeg is required")
+def test_lossless_video_addresses_across_resampling_and_rollover(tmp_path):
+    import cv2
+    config = configuration(tmp_path)
+    config.capture.mode = "continuous"
+    config.storage.video_container = "mkv"
+    config.storage.video_fps = 20
+    config.storage.segment_s = .1
+    sink = VideoSink(tmp_path/"video", config, (31, 29))
+    rng = np.random.default_rng(42)
+    a, b = rng.integers(0, 256, (2, 29, 31, 3), dtype=np.uint8)
+    first = sink.write(a, 0)
+    assert sink.write(b, .01) is None
+    second = sink.write(b, .10)
+    assert sink.close()["segments"] == 2
+    for (path, index), expected in [(first, a), (second, b)]:
+        video = cv2.VideoCapture(str(path))
+        try:
+            video.set(cv2.CAP_PROP_POS_FRAMES, index)
+            ok, image = video.read()
+            assert ok and np.array_equal(image, expected)
+        finally:
+            video.release()

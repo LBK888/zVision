@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "uvc-lab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reproducible UVC acquisition and multi-model image sequence analysis"
 requires-python = ">=3.11"
 dependencies = [
@@ -14,10 +14,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+agent = ["mcp>=1.12,<2"]
 ai = ["ultralytics>=8.4.0,<9"]
 test = ["pytest>=8,<10"]
 
 [project.scripts]
+uvc-agent = "uvc_lab.agent:main"
+uvc-mcp = "uvc_lab.mcp_server:main"
 uvc-lab = "uvc_lab.__main__:main"
 
 [tool.setuptools.packages.find]

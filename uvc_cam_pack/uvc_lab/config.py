@@ -93,6 +93,7 @@ class ModelConfig:
     task: str = "segment"
     confidence: float = 0.25
     classes: list[int] = field(default_factory=list)
+    keypoint_labels: list[str] = field(default_factory=list)
     # Map model-local class IDs to a common semantic label, e.g. {"0": "animal"}.
     class_map: dict[str, str] = field(default_factory=dict)
 
@@ -240,7 +241,7 @@ class AppConfig:
         if not any([s.raw, s.processed, s.video]):
             raise ValueError("Select at least one image or video output")
         choice(s.image_format, ["png", "tiff", "jpg"], "image_format")
-        choice(s.video_container, ["mp4", "avi"], "video_container")
+        choice(s.video_container, ["mp4", "avi", "mkv"], "video_container")
         positive(s.video_fps, "video_fps")
         positive(s.segment_s, "segment_s")
         positive(s.video_bitrate_mbps, "video_bitrate_mbps")
@@ -275,6 +276,8 @@ class AppConfig:
         if not a.models:
             raise ValueError("At least one model is required")
         for m in a.models:
+            if not isinstance(m.keypoint_labels, list) or any(not isinstance(x, str) or not x.strip() for x in m.keypoint_labels):
+                raise ValueError("keypoint_labels must be a list of non-empty names")
             choice(m.task, ["detect", "segment", "pose"], "model task")
             unit(m.confidence, "confidence")
             if not m.path.strip():

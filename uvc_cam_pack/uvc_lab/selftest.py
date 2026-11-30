@@ -61,6 +61,18 @@ def run_self_test(directory: Path) -> int:
         sink.write(image, 0)
         report["checks"]["avi"] = sink.close()
 
+        config.storage.video_container = "mkv"
+        sink = VideoSink(directory/"ffv1-test", config, (160, 120))
+        sink.write(image, 0)
+        report["checks"]["ffv1"] = sink.close()
+        decoder = cv2.VideoCapture(str(sink.video_path))
+        try:
+            ok, decoded = decoder.read()
+            if not ok or not (decoded == image).all():
+                raise RuntimeError("FFV1 pixel round trip failed")
+        finally:
+            decoder.release()
+
         # Use the installed Ultralytics sample to exercise real segmentation/pose.
         import ultralytics
         sample = Path(ultralytics.__file__).parent/"assets"/"bus.jpg"
@@ -72,6 +84,8 @@ def run_self_test(directory: Path) -> int:
         objects = fuse_models(predictions, config.analysis.fusion_iou)
         if sample.is_file() and not any(d.get("area_px2") and d.get("keypoints") for d in objects):
             raise RuntimeError("Real segmentation + pose fusion failed")
+        if sample.is_file() and not any("nose" in (d.get("keypoint_labels") or []) for d in objects):
+            raise RuntimeError("Packaged pose keypoint labels missing")
         report["checks"]["yolo26"] = {"objects": len(objects), "models": pipeline.provenance}
         report["ok"] = True
     except Exception:

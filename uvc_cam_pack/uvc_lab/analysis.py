@@ -106,7 +106,7 @@ def fuse_models(per_model: list[list[dict]], threshold: float) -> list[dict]:
             source = detections[j]
             objects[i].setdefault("measurements", []).append(deepcopy(source))
             # Prefer a measured mask and pose from the center observation.
-            for attr in ["polygon", "area_px2", "keypoints", "mask_bits"]:
+            for attr in ["polygon", "area_px2", "keypoints", "keypoint_labels", "mask_bits"]:
                 if source.get(attr) is not None:
                     objects[i][attr] = deepcopy(source[attr])
             objects[i]["models"].append(source["model"])
@@ -118,6 +118,24 @@ def fuse_models(per_model: list[list[dict]], threshold: float) -> list[dict]:
                 item["models"] = [source["model"]]
                 objects.append(item)
     return objects
+
+
+COCO_POINTS = "nose left_eye right_eye left_ear right_ear left_shoulder right_shoulder left_elbow right_elbow left_wrist right_wrist left_hip right_hip left_knee right_knee left_ankle right_ankle".split()
+
+
+def pose_labels(cfg, model, cls_id, count, digest):
+    names = cfg.keypoint_labels
+    if not names:
+        metadata = getattr(model.model, "kpt_names", None) or getattr(model.model, "yaml", {}).get("kpt_names", {})
+        if isinstance(metadata, dict):
+            names = metadata.get(cls_id, metadata.get(str(cls_id), []))
+        elif isinstance(metadata, list):
+            names = metadata
+    if not names and digest == "eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9" and count == 17 and model.names.get(cls_id) == "person":
+        names = COCO_POINTS
+    if names and len(names) != count:
+        raise ValueError(f"{cfg.path}: expected {count} keypoint labels, found {len(names)}")
+    return list(names) or [f"keypoint_{i}" for i in range(count)]
 
 
 class YoloPipeline:
@@ -177,6 +195,7 @@ class YoloPipeline:
                                    "positive": bool(score >= cfg.confidence),
                                    "task": cfg.task, "polygon": polygon, "area_px2": area,
                                    "mask_bits": mask_bits,
+                                   "keypoint_labels": pose_labels(cfg, model, int(cls_id), len(kps[j]), self.provenance[index]["sha256"]) if kps is not None else None,
                                    "keypoints": kps[j].tolist() if kps is not None else None})
         return detections
 
@@ -207,7 +226,7 @@ class YoloPipeline:
                                       if other["label"] == d["label"] and iou(other["bbox"], d["bbox"]) >= self.config.consensus_iou]
                         if candidates:
                             best = max(candidates, key=lambda other: other["confidence"])
-                            for attr in ["bbox", "polygon", "area_px2", "keypoints", "mask_bits", "confidence"]:
+                            for attr in ["bbox", "polygon", "area_px2", "keypoints", "keypoint_labels", "mask_bits", "confidence"]:
                                 d[attr] = deepcopy(best.get(attr))
                             d["inferred"] = False
                         d["inference_basis"] = "rotated_views_same_time"
@@ -300,15 +319,20 @@ def discover_sequences(root: Path, interval: float, prefer_raw=False, reprocess_
         with sqlite3.connect(db_path) as db:
             for stream, seq, ts, raw, processed, metadata in db.execute("SELECT stream,sequence,timestamp,raw_path,processed_path,metadata FROM frames ORDER BY stream,timestamp,id"):
                 selected = (raw or processed) if prefer_raw else (processed or raw)
+                meta = json.loads(metadata)
+                from_video = not selected and "video_frame" in meta
+                if from_video:
+                    selected = meta["video_path"]
                 if not selected:
                     continue
                 p = root/selected
                 if p.is_file():
-                    meta = json.loads(metadata)
+                    if not from_video:
+                        meta.pop("video_frame", None)
                     meta["original_path"] = str(root/raw) if raw and (root/raw).is_file() else ""
                     if meta.get("valid_mask"):
                         meta["valid_mask_path"] = str(root/meta["valid_mask"])
-                    is_processed = bool(processed) and selected == processed
+                    is_processed = from_video or (bool(processed) and selected == processed)
                     if not is_processed and reprocess_raw:
                         # Several prior ROI rows can refer to the same sensor image.
                         key = str(p.resolve())
@@ -364,6 +388,9 @@ class AnalysisJob:
         store = self.store
         pipeline = None
         videos = {}
+        reader = None
+        reader_path = None
+        segment_hashes = {}
         count = 0
         error = None
         try:
@@ -383,7 +410,25 @@ class AnalysisJob:
                 origin = inputs[0].timestamp
 
                 def prepare(source):
-                    image = read_image(source.path)
+                    nonlocal reader, reader_path
+                    index = source.metadata.get("video_frame")
+                    if index is None:
+                        image = read_image(source.path)
+                    else:
+                        if reader_path != source.path:
+                            if reader is not None:
+                                reader.release()
+                            reader = cv2.VideoCapture(str(source.path))
+                            reader_path = source.path
+                            segment_hashes[source.path] = file_hash(source.path)
+                        if int(reader.get(cv2.CAP_PROP_POS_FRAMES)) != index:
+                            if not reader.set(cv2.CAP_PROP_POS_FRAMES, index):
+                                raise ValueError(f"Cannot seek to frame {index} in {source.path}")
+                        ok, image = reader.read()
+                        if not ok:
+                            raise ValueError(f"Cannot decode frame {index} in {source.path}")
+                        w, h = source.metadata["tile_size"]
+                        image = image[:h, :w]
                     if source.processed:
                         mask_path = source.metadata.get("valid_mask_path")
                         mask = read_image(mask_path)[:, :, 0] if mask_path and Path(mask_path).is_file() else None
@@ -454,7 +499,7 @@ class AnalysisJob:
                             if accepted:
                                 d["bbox"] = accepted[0]["bbox"]
                                 d["confidence"] = accepted[0]["confidence"]
-                                for attr in ["polygon", "area_px2", "keypoints", "mask_bits"]:
+                                for attr in ["polygon", "area_px2", "keypoints", "keypoint_labels", "mask_bits"]:
                                     d[attr] = next((m[attr] for m in accepted if m.get(attr) is not None), None)
                         # Preserve both processed coordinates and sensor coordinates.
                         matrix = metadata.get("sensor_to_tile")
@@ -472,10 +517,10 @@ class AnalysisJob:
                         # Save a lossless base for future overlay editing, without rerunning YOLO.
                         tile_path = Path("base")/stream/f"{source.sequence:010d}.png"
                         write_image(store.path/tile_path, image)
-                        meta = {**metadata, "input_path": str(source.path), "input_sha256": file_hash(source.path),
+                        meta = {**metadata, "input_path": str(source.path), "input_sha256": segment_hashes.get(source.path) or file_hash(source.path),
                                 "elapsed_s": source.timestamp-origin, "coordinates": "processed tile pixels"}
                         store.frame(stream, source.sequence, source.timestamp, source.timestamp,
-                                    metadata.get("original_path") or str(source.path), tile_path.as_posix(), meta, ds, tracks)
+                                    metadata.get("original_path") or ("" if "video_frame" in source.metadata else str(source.path)), tile_path.as_posix(), meta, ds, tracks)
                         annotated = render(image, [d for d in ds if d.get("positive", True)], tracks, source.timestamp-origin, cfg.analysis)
                         if cfg.storage.annotated_video or not infer:
                             if stream not in videos:
@@ -509,6 +554,8 @@ class AnalysisJob:
             error = caught
             store.event("analysis_error", {"error": str(caught)})
         finally:
+            if reader is not None:
+                reader.release()
             summaries = {}
             for stream, video in videos.items():
                 try:
