@@ -331,3 +331,18 @@ def test_lossless_video_addresses_across_resampling_and_rollover(tmp_path):
             assert ok and np.array_equal(image, expected)
         finally:
             video.release()
+
+@pytest.mark.skipif(not (shutil.which("ffprobe") and shutil.which("ffmpeg")), reason="Video import requires FFmpeg tools")
+def test_standalone_video_preserves_frame_times_without_png_cache(tmp_path):
+    import subprocess
+
+    for i in range(3):
+        write_image(tmp_path/f"frame{i}.png", np.full((32, 48, 3), i*30, np.uint8))
+    video = tmp_path/"variable rate.mkv"
+    subprocess.run(["ffmpeg", "-v", "error", "-framerate", "25", "-i", str(tmp_path/"frame%d.png"),
+                    "-vf", "setpts='if(eq(N,2),8,2*N)'", "-fps_mode", "vfr", "-c:v", "ffv1", str(video)], check=True)
+    run = AnalysisJob(configuration(tmp_path), video).run(infer=False, save_base_images=False)
+    with sqlite3.connect(run/"records.sqlite") as db:
+        rows = list(db.execute("SELECT timestamp, processed_path FROM frames ORDER BY id"))
+    assert rows == [(0.0, ""), (0.08, ""), (0.32, "")]
+    assert not (run/"base").exists()

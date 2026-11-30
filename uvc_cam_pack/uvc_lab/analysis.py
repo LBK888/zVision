@@ -10,6 +10,7 @@ import zlib
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
 import threading
 import time
 
@@ -310,8 +311,33 @@ def natural_key(path):
     return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", str(path))]
 
 
+def discover_video(path: Path) -> dict[str, list[InputFrame]]:
+    """Index presentation timestamps, including variable-frame-rate video."""
+    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_frames",
+           "-show_entries", "frame=best_effort_timestamp_time", "-of", "json", str(path)]
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    if result.returncode:
+        raise ValueError(f"Cannot read video {path}: {result.stderr.strip()}")
+    frames = []
+    for index, frame in enumerate(json.loads(result.stdout)["frames"]):
+        value = frame.get("best_effort_timestamp_time")
+        if value is None:
+            raise ValueError(f"Video frame {index} has no presentation timestamp")
+        timestamp = float(value)
+        if not np.isfinite(timestamp) or (frames and timestamp <= frames[-1].timestamp):
+            raise ValueError(f"Video frame {index} has an invalid presentation timestamp")
+        frames.append(InputFrame(path, timestamp, index, "video", {
+            "video_frame": index, "video_path": str(path), "timestamp_basis": "video_pts_seconds",
+        }))
+    if not frames:
+        raise ValueError(f"No video frames found in {path}")
+    return {"video": frames}
+
+
 def discover_sequences(root: Path, interval: float, prefer_raw=False, reprocess_raw=False) -> dict[str, list[InputFrame]]:
     root = root.resolve()
+    if root.is_file():
+        return discover_video(root)
     db_path = root/"records.sqlite"
     if db_path.exists():
         groups = defaultdict(list)
@@ -323,6 +349,7 @@ def discover_sequences(root: Path, interval: float, prefer_raw=False, reprocess_
                 from_video = not selected and "video_frame" in meta
                 if from_video:
                     selected = meta["video_path"]
+                    meta["video_path"] = str(root/selected)
                 if not selected:
                     continue
                 p = root/selected
@@ -377,7 +404,7 @@ class AnalysisJob:
     def stop(self):
         self.stop_event.set()
 
-    def run(self, infer=True):
+    def run(self, infer=True, *, save_base_images=True):
         self.config.validate()
         # Discover inputs before creating the output directory inside the tree.
         groups = discover_sequences(self.root, self.config.analysis.sequence_interval_s,
@@ -427,8 +454,9 @@ class AnalysisJob:
                         ok, image = reader.read()
                         if not ok:
                             raise ValueError(f"Cannot decode frame {index} in {source.path}")
-                        w, h = source.metadata["tile_size"]
-                        image = image[:h, :w]
+                        if source.processed:
+                            w, h = source.metadata["tile_size"]
+                            image = image[:h, :w]
                     if source.processed:
                         mask_path = source.metadata.get("valid_mask_path")
                         mask = read_image(mask_path)[:, :, 0] if mask_path and Path(mask_path).is_file() else None
@@ -516,11 +544,12 @@ class AnalysisJob:
                         tracks = trackers[stream].update(ds, source.timestamp) if pipeline else []
                         # Save a lossless base for future overlay editing, without rerunning YOLO.
                         tile_path = Path("base")/stream/f"{source.sequence:010d}.png"
-                        write_image(store.path/tile_path, image)
+                        if save_base_images:
+                            write_image(store.path/tile_path, image)
                         meta = {**metadata, "input_path": str(source.path), "input_sha256": segment_hashes.get(source.path) or file_hash(source.path),
                                 "elapsed_s": source.timestamp-origin, "coordinates": "processed tile pixels"}
                         store.frame(stream, source.sequence, source.timestamp, source.timestamp,
-                                    metadata.get("original_path") or ("" if "video_frame" in source.metadata else str(source.path)), tile_path.as_posix(), meta, ds, tracks)
+                                    metadata.get("original_path") or ("" if "video_frame" in source.metadata else str(source.path)), tile_path.as_posix() if save_base_images else "", meta, ds, tracks)
                         annotated = render(image, [d for d in ds if d.get("positive", True)], tracks, source.timestamp-origin, cfg.analysis)
                         if cfg.storage.annotated_video or not infer:
                             if stream not in videos:

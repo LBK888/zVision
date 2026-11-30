@@ -8,6 +8,10 @@
 
 ![UVC Lab ROI editor](docs/ui-zh_TW.png)
 
+## Google Colab GPU 分析
+
+[開啟 Colab，從 Google Drive 選取影片或相片序列](https://colab.research.google.com/github/LBK888/zVision/blob/main/uvc_cam_pack/notebooks/uvc_lab_colab.ipynb)
+
 ## 直接啟動
 
 Windows 使用者可從 [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.0) 下載 **`UVC-Lab-0.2.0-Windows-x64.exe`**，直接執行，不需另外安裝 Python 或 FFmpeg。單檔 CPU 版內含預設 YOLO26 segmentation／pose 權重；自訓模型可在介面選取。需要 CUDA 時請使用原始碼與對應的 CUDA PyTorch。

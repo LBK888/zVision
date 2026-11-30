@@ -6,6 +6,10 @@
 
 ![UVC Lab ROI editor](docs/ui-en.png)
 
+## Google Colab GPU analysis
+
+[Open the Drive video / image-sequence tracking notebook](https://colab.research.google.com/github/LBK888/zVision/blob/main/uvc_cam_pack/notebooks/uvc_lab_colab.ipynb)
+
 ## Windows: download and run
 
 Download **`UVC-Lab-0.2.0-Windows-x64.exe`** from the [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.0). Run it directly; Python and a separate FFmpeg installation are not required.
