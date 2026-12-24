@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from scipy.optimize import linear_sum_assignment
 from datetime import datetime
 
-# UVC Lab passes normalized dictionaries. Keep capture/tracking independent of
+# zVision Lab passes normalized dictionaries. Keep capture/tracking independent of
 # PyTorch imports and their global configuration side effects.
 Results = None
 Boxes = None

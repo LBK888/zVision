@@ -3,13 +3,13 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "uvc-lab"
-version = "0.3.0"
-description = "Reproducible UVC acquisition and multi-model image sequence analysis"
+name = "zvision-lab"
+version = "0.4.0"
+description = "Record, detect, track and correct animals in videos and photo sequences"
 requires-python = ">=3.11"
 dependencies = [
   "PyQt6>=6.7,<7", "numpy>=2.0,<3", "opencv-python>=4.10,<5",
-  "scipy>=1.14,<2", "openpyxl>=3.1,<4", "pyserial>=3.5,<4",
+  "scipy>=1.14,<2", "openpyxl>=3.1,<4", "pandas>=2.2,<4", "pyserial>=3.5,<4",
   "cv2-enumerate-cameras>=1.2,<2; sys_platform == 'win32'",
 ]
 
@@ -21,10 +21,14 @@ test = ["pytest>=8,<10"]
 [project.scripts]
 uvc-agent = "uvc_lab.agent:main"
 uvc-mcp = "uvc_lab.mcp_server:main"
+zvision-lab = "uvc_lab.__main__:main"
 uvc-lab = "uvc_lab.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["uvc_lab*"]
+
+[tool.setuptools.package-data]
+uvc_lab = ["assets/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

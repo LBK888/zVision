@@ -22,7 +22,9 @@ def data_directory() -> Path:
     if os.environ.get("UVC_LAB_DATA_DIR"):
         return Path(os.environ["UVC_LAB_DATA_DIR"]).expanduser().resolve()
     if frozen():
-        return Path(os.environ.get("LOCALAPPDATA", str(Path.home())))/"UVC Lab"
+        base = Path(os.environ.get("LOCALAPPDATA", str(Path.home())))
+        # Before 0.4 the program was called UVC Lab. Existing experiments stay where they are.
+        return base/"UVC Lab" if (base/"UVC Lab").is_dir() else base/"zVision Lab"
     return Path.cwd()
 
 
@@ -59,8 +61,9 @@ def model_path(configured: str) -> str:
         if bundled.is_file():
             return str(bundled)
         cached = Path(os.environ.get("UVC_LAB_CACHE", ".cache"))/"models"/path.name
-        if cached.is_file():
-            return str(cached)
+        for place in (data_directory()/("models" if frozen() else ".cache/models")/path.name, cached):
+            if place.is_file():
+                return str(place)
     return configured
 
 

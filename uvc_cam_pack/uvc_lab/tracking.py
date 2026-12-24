@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
@@ -99,10 +99,10 @@ def names_stream(roi: str, stream: str) -> bool:
     return stream == roi or tail == roi or tail.endswith("_"+roi)
 
 
-def animals_in(config: AnalysisConfig, stream: str) -> int:
-    """Number of animals expected in a stream; the longest matching ROI name wins."""
+def animals_in(config: AnalysisConfig, stream: str) -> int | None:
+    """Known number of animals in a stream, or None. The longest matching ROI name wins."""
     matches = [roi for roi in config.animals_by_roi if names_stream(roi, stream)]
-    return config.animals_by_roi[max(matches, key=len)] if matches else config.animals_per_roi
+    return config.animals_by_roi[max(matches, key=len)] if matches else config.animals_per_roi or None
 
 
 @dataclass
@@ -127,20 +127,35 @@ class FixedCountTracker:
     """
     HIDDEN_AFTER = 3    # missed updates before an identity may reappear anywhere
     DUPLICATE_IOU = .5  # overlapping boxes above this are one animal
+    INSIDE = .9         # so are a box and a smaller one with this share of it inside
 
-    def __init__(self, config: AnalysisConfig, animals: int):
+    def __init__(self, config: AnalysisConfig, animals: int, follow=None):
         self.config, self.animals = config, animals
+        # Optional tracker without a fixed number: its unbroken tracks are trusted
+        # first, and this class only decides who continues a broken one.
+        self.follow = follow
+        self.bound: dict[int, int] = {}
         self.identities: list[Identity] = []
         self.previous = None
         # Tells the user when the configured number does not fit the footage.
         self.statistics = {"animals": animals, "frames": 0, "frames_with_fewer": 0, "frames_with_more": 0}
+
+    @classmethod
+    def same_animal(cls, a, b) -> bool:
+        """Two boxes on one animal: nearly equal, or one of them covers only its head or tail."""
+        width, height = np.minimum(a[2:], b[2:])-np.maximum(a[:2], b[:2])
+        if width <= 0 or height <= 0:
+            return False
+        areas = np.prod(a[2:]-a[:2]), np.prod(b[2:]-b[:2])
+        shared = width*height
+        return shared/(sum(areas)-shared) >= cls.DUPLICATE_IOU or shared/min(areas) >= cls.INSIDE
 
     def distinct(self, detections):
         kept = []
         for d in sorted(detections, key=lambda d: -d["confidence"]):
             box = np.asarray(d["bbox"], float)
             if np.isfinite(box).all() and box[2] > box[0] and box[3] > box[1] and \
-                    all(iou(box, other["bbox"]) < self.DUPLICATE_IOU for other in kept):
+                    not any(self.same_animal(box, np.asarray(other["bbox"], float)) for other in kept):
                 kept.append(d)
         return kept
 
@@ -149,6 +164,7 @@ class FixedCountTracker:
             raise ValueError("Tracking timestamps must be strictly increasing within a stream")
         self.previous = timestamp
         free = self.distinct(detections)
+        complete = len(free) == self.animals
         self.statistics["frames"] += 1
         self.statistics["frames_with_fewer"] += len(free) < self.animals
         self.statistics["frames_with_more"] += len(free) > self.animals
@@ -156,6 +172,11 @@ class FixedCountTracker:
             identity.age += 1
             identity.missed += 1
         records = []
+        followed = {}
+        if self.follow is not None:
+            copies = [dict(d) for d in free]
+            self.follow.update(copies, timestamp)
+            followed = {id(d): c["track_id"] for d, c in zip(free, copies) if "track_id" in c}
 
         def observe(identity, d):
             center = np.array([(d["bbox"][0]+d["bbox"][2])/2, (d["bbox"][1]+d["bbox"][3])/2])
@@ -165,6 +186,9 @@ class FixedCountTracker:
             identity.hits += 1
             identity.trail = (identity.trail+[center.tolist()])[-self.config.trail_length:]
             d["track_id"] = identity.id
+            if id(d) in followed:
+                self.bound = {t: i for t, i in self.bound.items() if i != identity.id}
+                self.bound[followed[id(d)]] = identity.id
             records.append({"id": identity.id, "label": d["label"], "bbox": list(map(float, d["bbox"])),
                             "confidence": float(d["confidence"]), "age": identity.age, "hits": identity.hits,
                             "velocity_px_s": velocity.tolist(), "trail": list(identity.trail),
@@ -184,10 +208,16 @@ class FixedCountTracker:
                     taken.add(j)
             free = [d for j, d in enumerate(free) if j not in taken]
 
-        visible = [i for i in self.identities if i.missed <= self.HIDDEN_AFTER]
-        hidden = [i for i in self.identities if i.missed > self.HIDDEN_AFTER]
+        for d in list(free):
+            owner = self.bound.get(followed.get(id(d)))
+            if owner is not None:
+                observe(self.identities[owner-1], d)
+                free.remove(d)
+        waiting = [i for i in self.identities if i.missed]
+        visible = [i for i in waiting if i.missed <= self.HIDDEN_AFTER]
+        hidden = [i for i in waiting if i.missed > self.HIDDEN_AFTER]
         # As many boxes as animals means every box is one of them, however far it moved.
-        assign(visible, np.inf if len(free) == self.animals else self.config.gating_px)
+        assign(visible, np.inf if complete else self.config.gating_px)
         # While some animals have never been seen, a distant detection may be one
         # of them. Once all are known, it can only be a hidden one.
         assign(hidden, np.inf if len(self.identities) == self.animals else self.config.gating_px)
@@ -198,7 +228,36 @@ class FixedCountTracker:
         return sorted(records, key=lambda r: r["id"])
 
 
+class HybridTracker:
+    """Runs UKF and, when the number is known, fixed-number tracking on the same detections.
+
+    The live result is provisional: idtracker.ai needs the whole recording, so the
+    final choice is made afterwards (see hybrid.choose).
+    """
+    def __init__(self, config: AnalysisConfig, animals: int | None):
+        self.ukf = StreamTracker(replace(config, tracker="ukf"))
+        self.fixed = FixedCountTracker(config, animals) if animals is not None else None
+        self.statistics = self.fixed.statistics if self.fixed else None
+        self.candidates: dict[str, list[dict[int, int]]] = {"ukf": []}
+        if self.fixed:
+            self.candidates["fixed"] = []
+
+    def update(self, detections: list[dict], timestamp: float) -> list[dict]:
+        records = []
+        for name in self.candidates:
+            for d in detections:
+                d.pop("track_id", None)
+            records = getattr(self, name).update(detections, timestamp)
+            self.candidates[name].append({i: d["track_id"] for i, d in enumerate(detections) if "track_id" in d})
+        return records
+
+
 def make_tracker(config: AnalysisConfig, stream: str):
-    if config.tracker == "fixed":
-        return FixedCountTracker(config, animals_in(config, stream))
-    return StreamTracker(config)
+    animals = animals_in(config, stream)
+    if config.tracker in ("hybrid", "idtracker"):
+        return HybridTracker(config, animals)
+    if animals is None:
+        return StreamTracker(config)
+    # Unconfirmed tracks matter here: the fixed number already rejects false ones.
+    follow = None if config.tracker == "fixed" else StreamTracker(replace(config, min_hits=1))
+    return FixedCountTracker(config, animals, follow)

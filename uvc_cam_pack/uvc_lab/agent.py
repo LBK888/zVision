@@ -27,8 +27,8 @@ def capture(profile: str) -> dict:
 
 def analyze(profile: str, source: str) -> dict:
     """Run YOLO and tracking on an acquisition run or image sequence directory."""
-    from .analysis import AnalysisJob
-    output = AnalysisJob(AppConfig.load(Path(profile)), Path(source)).run()
+    from .worker import analyze_here
+    output = analyze_here(AppConfig.load(Path(profile)), Path(source))
     return {"run": str(output), "report": str(output / "report.xlsx")}
 
 

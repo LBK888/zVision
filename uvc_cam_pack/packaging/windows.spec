@@ -22,11 +22,15 @@ for path in required:
         raise FileNotFoundError(f'Build resource not found: {path}. See packaging/README.md')
 
 datas = [(str(path), 'models') for path in required[1:]]
-datas += [(str(root / 'profiles'), 'profiles')]
+datas += [(str(root / 'profiles'), 'profiles'), (str(root / 'uvc_lab' / 'assets'), 'uvc_lab/assets')]
+# The optional GPU environment runs these source files with its own Python.
+package = root / 'uvc_lab'
+datas += [(str(p), str(Path('engine_source') / p.parent.relative_to(root)))
+          for p in package.rglob('*') if p.suffix in ('.py', '.png') and '__pycache__' not in p.parts]
 datas += [(str(root / 'README.md'), 'documentation'), (str(root / 'readme_TW.md'), 'documentation')]
 datas += [(str(root / 'THIRD_PARTY.md'), 'documentation')]
 datas += collect_data_files('ultralytics')
-for distribution in ['ultralytics', 'torch', 'torchvision', 'PyQt6', 'opencv-python', 'numpy', 'scipy', 'openpyxl', 'pyserial', 'cv2-enumerate-cameras']:
+for distribution in ['ultralytics', 'torch', 'torchvision', 'PyQt6', 'opencv-python', 'numpy', 'scipy', 'openpyxl', 'pandas', 'pyserial', 'cv2-enumerate-cameras']:
     datas += copy_metadata(distribution)
 if (assets / 'licenses').is_dir():
     datas += [(str(assets / 'licenses'), 'licenses')]
@@ -48,6 +52,6 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, a.binaries, a.datas, [],
-          name='UVC-Lab-0.3.0-Windows-x64', debug=False, bootloader_ignore_signals=False,
+          name='zVision-Lab-0.4.0-Windows-x64', debug=False, bootloader_ignore_signals=False,
           strip=False, upx=False, console=False, disable_windowed_traceback=False,
           runtime_tmpdir=None)

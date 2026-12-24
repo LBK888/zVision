@@ -90,7 +90,7 @@ class StorageConfig:
 @dataclass
 class ModelConfig:
     path: str = "yolo26n-seg.pt"
-    task: str = "segment"
+    task: str = "segment"  # detect, segment, pose, or auto (read from the model file)
     confidence: float = 0.25
     classes: list[int] = field(default_factory=list)
     keypoint_labels: list[str] = field(default_factory=list)
@@ -101,15 +101,21 @@ class ModelConfig:
 @dataclass
 class AnalysisConfig:
     models: list[ModelConfig] = field(default_factory=lambda: [ModelConfig()])
-    device: str = "cpu"
+    device: str = "auto"  # auto (graphics card if there is one), cuda:0, intel:npu, cpu ...
     imgsz: int = 640
     consensus: str = "none"  # none, temporal, rotation
     consensus_iou: float = 0.3
     fusion_iou: float = 0.3
-    tracker: str = "ukf"  # ukf, sort, bytetrack, fixed
-    # Only for tracker "fixed". ROI names are "plate_r01_c02" or just "r01_c02".
+    # hybrid: UKF, idtracker.ai and the fixed number together, best result per ROI.
+    # "fixed" (0.3.0 settings) is what hybrid uses when idtracker.ai is not available.
+    tracker: str = "hybrid"  # hybrid, idtracker, ukf, sort, bytetrack, fixed
+    # Known number of animals, used by every tracker; 0 = unknown. Exceptions name
+    # an ROI "plate_r01_c02" or just "r01_c02"; there, 0 means an empty ROI.
     animals_per_roi: int = 0
     animals_by_roi: dict[str, int] = field(default_factory=dict)
+    # Animals numbered by the user: {"stream": ROI, "frame": position in the recording
+    # from 0, "bbox": in ROI pixels, "id"}.
+    known_objects: list[dict] = field(default_factory=list)
     iou_threshold: float = 0.3
     max_age: int = 30
     min_hits: int = 3
@@ -255,7 +261,7 @@ class AppConfig:
             validate_geometry(geometry_override(self.geometry, override))
         a = self.analysis
         choice(a.consensus, ["none", "temporal", "rotation"], "consensus")
-        choice(a.tracker, ["ukf", "sort", "bytetrack", "fixed"], "tracker")
+        choice(a.tracker, ["hybrid", "idtracker", "ukf", "sort", "bytetrack", "fixed"], "tracker")
         choice(a.input_images, ["processed", "raw"], "input_images")
         for name in ["consensus_iou", "fusion_iou", "iou_threshold", "area_weight", "high_threshold", "low_threshold"]:
             unit(getattr(a, name), name)
@@ -271,8 +277,11 @@ class AppConfig:
         counts = [a.animals_per_roi, *a.animals_by_roi.values()]
         if any(not isinstance(n, int) or n < 0 for n in counts):
             raise ValueError("Animals per ROI must be whole numbers >= 0")
-        if a.tracker == "fixed" and not any(counts):
-            raise ValueError("Fixed-number tracking needs the number of animals per ROI / 固定隻數追蹤需要設定每個 ROI 的隻數")
+        if a.tracker in ("fixed", "idtracker") and not any(counts):
+            raise ValueError(f"Tracker '{a.tracker}' needs the number of animals per ROI / 這個追蹤方式需要每個 ROI 的隻數")
+        for known in a.known_objects:
+            if set(known) != {"stream", "frame", "bbox", "id"} or len(known["bbox"]) != 4 or not isinstance(known["id"], int) or known["id"] < 1:
+                raise ValueError("known_objects entries need stream, frame, bbox and a positive id")
         if len(a.timestamp_color) != 3 or any(not isinstance(v, int) or not 0 <= v <= 255 for v in a.timestamp_color):
             raise ValueError("timestamp_color must contain three BGR bytes")
         for pair, similarity in a.class_similarity.items():
@@ -286,7 +295,7 @@ class AppConfig:
         for m in a.models:
             if not isinstance(m.keypoint_labels, list) or any(not isinstance(x, str) or not x.strip() for x in m.keypoint_labels):
                 raise ValueError("keypoint_labels must be a list of non-empty names")
-            choice(m.task, ["detect", "segment", "pose"], "model task")
+            choice(m.task, ["auto", "detect", "segment", "pose"], "model task")
             unit(m.confidence, "confidence")
             if not m.path.strip():
                 raise ValueError("Empty model path")
@@ -308,6 +317,26 @@ class AppConfig:
             raise ValueError("flush_frames must be an integer >= 1")
         if h.sensor_port and h.sensor_baud <= 0:
             raise ValueError("Invalid serial baud rate")
+
+
+def parse_animals(text: str) -> tuple[int, dict[str, int]]:
+    """"3, r01_c02=5, r02_c03=0": 3 in every ROI, except those named. Empty: unknown."""
+    general, exceptions = 0, {}
+    for item in filter(None, (x.strip() for x in re.split(r"[,;，、；\n]", text))):
+        roi, equals, count = (x.strip() for x in item.replace("＝", "=").partition("="))
+        if not equals:
+            roi, count = "", roi
+        if not count.isdecimal() or (equals and not roi) or (not equals and general):
+            raise ValueError(f"{item!r}  →  3, r01_c02=5, r02_c03=0")
+        if roi:
+            exceptions[roi] = int(count)
+        else:
+            general = int(count)
+    return general, exceptions
+
+
+def format_animals(general: int, exceptions: dict[str, int]) -> str:
+    return ", ".join(([str(general)] if general else [])+[f"{roi}={count}" for roi, count in exceptions.items()])
 
 
 def geometry_override(base: GeometryConfig, override: dict) -> GeometryConfig:

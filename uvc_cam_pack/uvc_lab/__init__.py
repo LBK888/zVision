@@ -1,4 +1,4 @@
-"""UVC Lab: acquisition and analysis with explicit scientific provenance."""
+"""zVision Lab: acquisition, tracking and correction with explicit scientific provenance."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 

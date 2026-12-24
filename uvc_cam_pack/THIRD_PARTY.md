@@ -30,6 +30,13 @@ third-party-notices archive with installed license texts and component versions.
 Build recipes are in `packaging/`; model SHA-256 values are recorded in inference
 reports. The source archive itself excludes all binary dependencies and weights.
 
+[idtracker.ai](https://gitlab.com/polavieja_lab/idtrackerai) 6.0.14 (GPLv3) is not
+part of this program or its EXE. If the user chooses to install the AI components,
+[uv](https://github.com/astral-sh/uv) downloads it from PyPI into a separate
+environment, together with GPU PyTorch, Ultralytics and OpenVINO. zVision Lab starts
+it as a separate program and reads its output files. Please cite idtracker.ai when
+you publish results that use it; its website lists the reference.
+
 Upstream component sources:
 
 - [Ultralytics](https://github.com/ultralytics/ultralytics),

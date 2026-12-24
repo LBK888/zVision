@@ -353,8 +353,8 @@ def test_lossless_video_addresses_across_resampling_and_rollover(tmp_path):
         finally:
             video.release()
 
-@pytest.mark.skipif(not (shutil.which("ffprobe") and shutil.which("ffmpeg")), reason="Video import requires FFmpeg tools")
-def test_standalone_video_preserves_frame_times_without_png_cache(tmp_path):
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="Video import requires FFmpeg")
+def test_standalone_video_preserves_frame_times_without_png_cache(monkeypatch, tmp_path):
     import subprocess
 
     for i in range(3):
@@ -362,8 +362,25 @@ def test_standalone_video_preserves_frame_times_without_png_cache(tmp_path):
     video = tmp_path/"variable rate.mkv"
     subprocess.run(["ffmpeg", "-v", "error", "-framerate", "25", "-i", str(tmp_path/"frame%d.png"),
                     "-vf", "setpts='if(eq(N,2),8,2*N)'", "-fps_mode", "vfr", "-c:v", "ffv1", str(video)], check=True)
+    # Only FFmpeg itself is in the packaged program.
+    which = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda name, *a, **k: None if name == "ffprobe" else which(name, *a, **k))
     run = AnalysisJob(configuration(tmp_path), video).run(infer=False, save_base_images=False)
     with sqlite3.connect(run/"records.sqlite") as db:
         rows = list(db.execute("SELECT timestamp, processed_path FROM frames ORDER BY id"))
     assert rows == [(0.0, ""), (0.08, ""), (0.32, "")]
     assert not (run/"base").exists()
+
+
+@pytest.mark.skipif(not (shutil.which("ffprobe") and shutil.which("ffmpeg")), reason="Compares both tools")
+@pytest.mark.parametrize("name,options", [("b-frames.mp4", ["-c:v", "libx264", "-bf", "3"]), ("ntsc.mkv", ["-r", "30000/1001", "-c:v", "ffv1"]),
+                                          ("late.mp4", ["-c:v", "libx264", "-output_ts_offset", "2.5"]), ("photo.avi", ["-c:v", "mjpeg"])])
+def test_both_tools_read_the_same_frame_times(monkeypatch, tmp_path, name, options):
+    import subprocess
+    from uvc_lab.analysis import video_timestamps
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=20:duration=2", *options, str(tmp_path/name)], check=True)
+    which, times = shutil.which, {}
+    for hidden in ("ffmpeg", "ffprobe"):
+        monkeypatch.setattr(shutil, "which", lambda tool, *a, **k: None if tool == hidden else which(tool, *a, **k))
+        times[hidden] = video_timestamps(tmp_path/name)
+    assert len(times["ffmpeg"]) >= 40 and times["ffmpeg"] == pytest.approx(times["ffprobe"], abs=2e-6)

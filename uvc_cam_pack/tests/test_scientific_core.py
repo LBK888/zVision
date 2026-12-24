@@ -168,6 +168,19 @@ def test_number_of_animals_can_differ_between_wells():
     assert make_tracker(cfg, "camera-0/A1/plate_r02_c03").update([at(0)], 0) == []
 
 
+def test_box_on_part_of_an_animal_is_not_a_second_animal():
+    tracker = fixed(2)
+    apart = [[100, 100, 160, 150], [100, 500, 160, 540]]
+    tracker.update([{"bbox": b, "confidence": .6, "label": "fish"} for b in apart], 0)
+    # The second animal is missed once, while the first gets a box around its head as well.
+    found = [{"bbox": b, "confidence": c, "label": "fish"} for b, c in (([130, 102, 158, 126], .5), ([100, 100, 160, 150], .4))]
+    assert [r["id"] for r in tracker.update(found, 1)] == [1]
+    again = tracker.update([{"bbox": b, "confidence": .6, "label": "fish"} for b in reversed(apart)], 2)
+    assert {r["id"]: r["bbox"] for r in again} == {1: apart[0], 2: apart[1]}
+    # Two animals that cross each other are still two.
+    assert len(tracker.distinct([{"bbox": b, "confidence": .5, "label": "fish"} for b in ([0, 0, 60, 12], [24, -20, 36, 40])])) == 2
+
+
 def test_fixed_number_must_be_configured(tmp_path):
     cfg = AppConfig()
     cfg.analysis.tracker = "fixed"

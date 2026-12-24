@@ -1,4 +1,4 @@
-"""Launch the local UVC Lab MCP server over stdio."""
+"""Launch the local zVision Lab MCP server over stdio."""
 import asyncio
 import json
 import subprocess
@@ -15,7 +15,7 @@ async def run_cli(command: str, *arguments: str) -> dict[str, Any]:
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, encoding="utf-8",
     )
     if not result.stdout.strip():
-        raise RuntimeError(f"UVC Lab exited with status {result.returncode}")
+        raise RuntimeError(f"zVision Lab exited with status {result.returncode}")
     payload = json.loads(result.stdout)
     if not payload["ok"]:
         raise RuntimeError(payload["error"])
@@ -23,7 +23,7 @@ async def run_cli(command: str, *arguments: str) -> dict[str, Any]:
 
 
 def main():
-    server = FastMCP("UVC Lab")
+    server = FastMCP("zVision Lab")
 
     @server.tool()
     async def validate_profile(profile: str) -> dict[str, Any]:

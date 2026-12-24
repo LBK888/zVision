@@ -139,6 +139,7 @@ class RunStore:
             CREATE TABLE frames(id INTEGER PRIMARY KEY, stream TEXT, sequence INTEGER, timestamp REAL,
                 monotonic REAL, raw_path TEXT, processed_path TEXT, metadata TEXT, detections TEXT DEFAULT '[]', tracks TEXT DEFAULT '[]');
             CREATE INDEX stream_sequence ON frames(stream, sequence);
+            CREATE TABLE candidates(stream TEXT, engine TEXT, frames TEXT, PRIMARY KEY(stream, engine));
             CREATE TABLE sensors(id INTEGER PRIMARY KEY, timestamp REAL, temperature REAL, humidity REAL, raw TEXT);
         """)
         self.manifest = {"schema_version": 1, "kind": kind, "state": "running", "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -158,10 +159,22 @@ class RunStore:
             self.db.execute("INSERT INTO events(utc,kind,payload) VALUES(?,?,?)", (datetime.now(timezone.utc).isoformat(), kind, json.dumps(payload, ensure_ascii=False, allow_nan=False)))
             self.db.commit()
 
-    def frame(self, stream: str, sequence: int, timestamp: float, monotonic: float, raw_path: str, processed_path: str, metadata: dict, detections=None, tracks=None):
+    def frame(self, stream: str, sequence: int, timestamp: float, monotonic: float, raw_path: str, processed_path: str, metadata: dict, detections=None, tracks=None, commit=True):
         with self.lock:
             self.db.execute("INSERT INTO frames(stream,sequence,timestamp,monotonic,raw_path,processed_path,metadata,detections,tracks) VALUES(?,?,?,?,?,?,?,?,?)",
                             (stream, sequence, timestamp, monotonic, raw_path, processed_path, json.dumps(metadata, allow_nan=False), json.dumps(detections or [], allow_nan=False), json.dumps(tracks or [], allow_nan=False)))
+            if commit:
+                self.db.commit()
+
+    def commit(self):
+        with self.lock:
+            self.db.commit()
+
+    def candidates(self, stream: str, results: dict[str, list]):
+        """What each tracker found: {engine: [[sequence, {detection index: identity}], ...]}."""
+        with self.lock:
+            self.db.executemany("INSERT OR REPLACE INTO candidates VALUES(?,?,?)",
+                                [(stream, engine, json.dumps(frames)) for engine, frames in results.items()])
             self.db.commit()
 
     def sensor(self, timestamp, temperature, humidity, raw):
@@ -308,10 +321,21 @@ def segment_contours(measurement):
         yield 0, -1, measurement["polygon"]
 
 
+COMPLETE_REPORT_IMAGES = 1000
+BULKY = {"mask_bits", "polygon", "measurements", "model_evidence", "valid_region_bits"}
+
+
+def compact(record: dict, complete: bool) -> str:
+    return json.dumps(record if complete else {k: v for k, v in record.items() if k not in BULKY}, ensure_ascii=False)[:32767]
+
+
 def export_excel(run_path: Path) -> Path:
     from openpyxl import Workbook
     from openpyxl.chart import LineChart, Reference
     db = sqlite3.connect(run_path/"records.sqlite")
+    # Outline points and complete records of a long video would be millions of rows that
+    # no spreadsheet can use; records.sqlite always has them.
+    complete = db.execute("SELECT COUNT(*) FROM frames").fetchone()[0] <= COMPLETE_REPORT_IMAGES
     book = Workbook(write_only=True)
     spots = book.create_sheet("Spots")
     frames = book.create_sheet("Frames")
@@ -359,9 +383,9 @@ def export_excel(run_path: Path) -> Path:
         row_counts[key] += 1
     try:
         for stream, seq, ts, raw, processed, meta, ds, ts_data in db.execute("SELECT stream,sequence,timestamp,raw_path,processed_path,metadata,detections,tracks FROM frames ORDER BY id"):
-            append("Frames", [stream, seq, ts, raw, processed, meta])
+            append("Frames", [stream, seq, ts, raw, processed, compact(json.loads(meta), complete)])
             for idx, det in enumerate(json.loads(ds)):
-                append("Detections", [stream, seq, ts, idx, det["label"], det["confidence"], *det["bbox"], det.get("area_px2"), det.get("area_um2"), json.dumps(det, ensure_ascii=False)[:32767]])
+                append("Detections", [stream, seq, ts, idx, det["label"], det["confidence"], *det["bbox"], det.get("area_px2"), det.get("area_um2"), compact(det, complete)])
                 track_id = det.get("track_id")
                 if track_id is not None and det.get("positive", True) and not det.get("inferred"):
                     x1, y1, x2, y2 = det["bbox"]
@@ -374,11 +398,13 @@ def export_excel(run_path: Path) -> Path:
                     for i, point in enumerate(measurement.get("keypoints") or []):
                         label = labels[i] if i < len(labels) else f"keypoint_{i}"
                         append("Keypoints", [*prefix, i, label, *point[:2], point[2] if len(point)>2 else None, positive])
-                    for contour, parent, vertices in segment_contours(measurement):
+                    for contour, parent, vertices in segment_contours(measurement) if complete else ():
                         for i, (x, y) in enumerate(vertices):
                             append("Segments", [*prefix, contour, parent, i, float(x), float(y), positive])
             for track in json.loads(ts_data):
                 append("Tracks", [stream, seq, ts, track["id"], json.dumps(track, ensure_ascii=False)[:32767]])
+        if not complete:
+            sheets["Segments"].append([f"More than {COMPLETE_REPORT_IMAGES} images: outlines and complete records are in records.sqlite"])
         # Write-only rows bound memory even for multi-day experiments.
         sensor = book.create_sheet("Environment")
         sensor.append(headers["Environment"])

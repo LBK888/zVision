@@ -87,6 +87,47 @@ def run_self_test(directory: Path) -> int:
         if sample.is_file() and not any("nose" in (d.get("keypoint_labels") or []) for d in objects):
             raise RuntimeError("Packaged pose keypoint labels missing")
         report["checks"]["yolo26"] = {"objects": len(objects), "models": pipeline.provenance}
+
+        # The same path as in the window: a separate analysis process, then the editor.
+        from .editor import formats, runs
+        from .engine import package_source
+        from .worker import Worker
+        from . import widgets
+        if not (package_source()/"uvc_lab"/"worker.py").is_file() or not (Path(widgets.__file__).parent/"assets"/"down.png").is_file():
+            raise RuntimeError("Program files are missing from the package")
+        photos = directory/"photos"
+        for i in range(3):
+            write_image(photos/f"{i}.png", image)
+        clip = VideoSink(directory/"sample", config, (image.shape[1], image.shape[0]))
+        for i in range(3):
+            clip.write(image, i/config.storage.video_fps)
+        clip.close()
+        config.capture.min_free_gb = 0
+        config.analysis.animals_per_roi = max(1, len(objects))
+        worker = Worker()
+        try:
+            found = worker.request("detect", config=config.to_dict(), source=photos, frames=[0])
+            run = Path(worker.request("analyze", config=config.to_dict(), source=photos))
+            video = Path(worker.request("analyze", config=config.to_dict(), source=clip.video_path))
+        finally:
+            worker.close()
+        with sqlite3.connect(video/"records.sqlite") as db:
+            times = [t for t, in db.execute("SELECT timestamp FROM frames ORDER BY id")]
+        if len(times) != 3 or not (video/"report.xlsx").is_file():
+            raise RuntimeError(f"Video analysis failed: {times}")
+        report["checks"]["video_analysis"] = {"frames": len(times), "timestamps": times}
+        result, reader = runs.load(run, runs.streams(run)[0])
+        reader.release()
+        first = min(result.doc.tracks)
+        result.doc.delete_track(first)
+        runs.apply(result, result.doc)
+        formats.export_csv(str(directory/"tracks.csv"), result.doc)
+        again, reader = runs.load(run, result.stream)
+        reader.release()
+        if first in again.doc.tracks or set(again.doc.tracks) != set(result.doc.tracks):
+            raise RuntimeError("The correction was not stored")
+        report["checks"]["analysis_process"] = {"detected": len(found["frames"][0]["objects"]), "device": found["device"], "tracker": result.chosen,
+                                                "tracks": len(again.doc.tracks)+1, "after_correction": len(again.doc.tracks)}
         report["ok"] = True
     except Exception:
         report["error"] = traceback.format_exc()

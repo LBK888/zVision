@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import asdict, dataclass
+from fractions import Fraction
 import json
 import os
 import base64
 import zlib
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -21,7 +24,7 @@ from scipy.optimize import linear_sum_assignment
 from .config import AppConfig, AnalysisConfig, ModelConfig, geometry_override
 from .geometry import GeometryProcessor, transform_points
 from .storage import RunStore, VideoSink, atomic_json, export_excel, file_hash, read_image, write_image
-from .tracking import iou, make_tracker, names_stream
+from .tracking import HybridTracker, animals_in, iou, make_tracker, names_stream
 
 
 def match_detections(anchors: list[dict], others: list[dict], threshold: float) -> list[tuple[int, int]]:
@@ -127,7 +130,7 @@ COCO_POINTS = "nose left_eye right_eye left_ear right_ear left_shoulder right_sh
 def pose_labels(cfg, model, cls_id, count, digest):
     names = cfg.keypoint_labels
     if not names:
-        metadata = getattr(model.model, "kpt_names", None) or getattr(model.model, "yaml", {}).get("kpt_names", {})
+        metadata = getattr(model.model, "kpt_names", None) or (getattr(model.model, "yaml", None) or {}).get("kpt_names", {})
         if isinstance(metadata, dict):
             names = metadata.get(cls_id, metadata.get(str(cls_id), []))
         elif isinstance(metadata, list):
@@ -139,6 +142,44 @@ def pose_labels(cfg, model, cls_id, count, digest):
     return list(names) or [f"keypoint_{i}" for i in range(count)]
 
 
+def resolve_device(device: str) -> str:
+    """"auto" is the least occupied CUDA card, then Apple graphics, then the processor."""
+    if device != "auto":
+        return device
+    import torch
+    if torch.cuda.is_available():
+        return f"cuda:{max(range(torch.cuda.device_count()), key=lambda i: torch.cuda.mem_get_info(i)[0])}"
+    return "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
+
+
+def torch_device(device: str):
+    """Ultralytics changes CUDA_VISIBLE_DEVICES when it gets the name of a device. That
+    hides the cards from later analyses and from idtracker.ai, and can select the wrong
+    card. It leaves everything alone when it gets a device object."""
+    if device.startswith("intel:"):
+        return device
+    import torch
+    if device in ("cpu", "mps"):
+        from ultralytics.utils import NUM_THREADS
+        torch.set_num_threads(NUM_THREADS)
+    return torch.device(f"cuda:{device}" if device.isdigit() else device)
+
+
+def openvino_model(path: str, imgsz: int) -> str:
+    """Intel NPUs and graphics need the model converted once; the result is kept."""
+    from ultralytics import YOLO
+    digest = file_hash(path) or "model"
+    target = Path(os.environ.get("UVC_LAB_CACHE", ".cache")).resolve()/"openvino"/f"{Path(path).stem}-{digest[:12]}-{imgsz}_openvino_model"
+    if not target.is_dir():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        converted = Path(YOLO(path).export(format="openvino", imgsz=imgsz, dynamic=False, half=True, device=torch_device("cpu")))
+        shutil.move(str(converted), str(target))
+    return str(target)
+
+
+BATCH = 12
+
+
 class YoloPipeline:
     def __init__(self, config: AnalysisConfig):
         cache = Path(os.environ.get("UVC_LAB_CACHE", str(Path.cwd()/".cache"))).resolve()/"ultralytics"
@@ -147,7 +188,17 @@ class YoloPipeline:
         from ultralytics import YOLO
         from .runtime import model_path
         self.config = config
-        self.models = [YOLO(model_path(m.path), task=m.task) for m in config.models]
+        self.device = resolve_device(config.device)
+        self.torch_device = torch_device(self.device)
+        self.models = []
+        for m in config.models:
+            path = model_path(m.path)
+            model = YOLO(path, task=None if m.task == "auto" else m.task)
+            if m.task == "auto":
+                m.task = model.task
+            if self.device.startswith("intel:"):
+                model = YOLO(openvino_model(path, config.imgsz), task=m.task)
+            self.models.append(model)
         for m, model in zip(config.models, self.models):
             if model.task != m.task:
                 raise ValueError(f"Model task mismatch: {m.path}: configured {m.task}, actual {model.task}")
@@ -156,15 +207,21 @@ class YoloPipeline:
                            for m, model in zip(config.models, self.models)]
 
     def infer_model(self, index: int, image: np.ndarray, valid_mask=None) -> list[dict]:
+        return self.infer_batch(index, [image], [valid_mask])[0]
+
+    def infer_batch(self, index: int, images: list[np.ndarray], valid_masks: list) -> list[list[dict]]:
+        """Images must have the same size."""
         cfg, model = self.config.models[index], self.models[index]
         # Preserve low-confidence evidence for ByteTrack's second association.
         conf = min(cfg.confidence, self.config.low_threshold) if self.config.tracker == "bytetrack" else cfg.confidence
-        results = model.predict(image, conf=conf, classes=cfg.classes or None, imgsz=self.config.imgsz,
-                                device=self.config.device, verbose=False, retina_masks=True)
+        results = model.predict(images[0] if len(images) == 1 else images, conf=conf, classes=cfg.classes or None, imgsz=self.config.imgsz,
+                                device=self.torch_device, verbose=False, retina_masks=True)
+        return [self.detections(index, result, image, mask) for result, image, mask in zip(results, images, valid_masks)]
+
+    def detections(self, index: int, result, image: np.ndarray, valid_mask) -> list[dict]:
+        cfg, model = self.config.models[index], self.models[index]
         detections = []
-        for result in results:
-            if result.boxes is None:
-                continue
+        if result.boxes is not None:
             boxes = result.boxes.xyxy.cpu().numpy()
             scores = result.boxes.conf.cpu().numpy()
             ids = result.boxes.cls.cpu().numpy().astype(int)
@@ -199,6 +256,25 @@ class YoloPipeline:
                                    "keypoint_labels": pose_labels(cfg, model, int(cls_id), len(kps[j]), self.provenance[index]["sha256"]) if kps is not None else None,
                                    "keypoints": kps[j].tolist() if kps is not None else None})
         return detections
+
+    def infer_many(self, images: list, valid_masks: list) -> list[tuple[list[list[dict]], list[dict]]]:
+        """(detections per model, evidence) of every image. The ROIs of one frame run together."""
+        if self.config.consensus == "rotation" or self.device.startswith("intel:") or any(Path(m.path).suffix != ".pt" for m in self.config.models):
+            return [(self.infer(image, mask), self.last_evidence) for image, mask in zip(images, valid_masks)]
+        found = [[] for _ in images]
+        sizes = defaultdict(list)
+        for i, image in enumerate(images):
+            sizes[image.shape].append(i)
+        for index in range(len(self.models)):
+            for same in sizes.values():
+                for start in range(0, len(same), BATCH):
+                    part = same[start:start+BATCH]
+                    for i, ds in zip(part, self.infer_batch(index, [images[i] for i in part], [valid_masks[i] for i in part])):
+                        found[i].append(ds)
+        # Without a vote the evidence is the detections themselves.
+        return [(per_model, [{"model": str(k), "mode": "none", "views": []} for k in range(len(per_model))]
+                 if self.config.consensus == "none" else [{"model": str(k), "mode": self.config.consensus, "views": [deepcopy(ds)]} for k, ds in enumerate(per_model)])
+                for per_model in found]
 
     def infer(self, image, valid_mask=None) -> list[list[dict]]:
         per_model = []
@@ -261,12 +337,21 @@ def render(image: np.ndarray, detections: list[dict], tracks: list[dict], timest
         x1, y1, x2, y2 = map(lambda v: int(round(v)), d["bbox"])
         if o.get("masks") and d.get("polygon"):
             poly = np.array(d["polygon"], np.int32)
-            tint = canvas.copy()
             if d.get("mask_bits") and d["mask_bits"]["shape"] == list(canvas.shape[:2]):
-                tint[decode_mask(d["mask_bits"])] = color
+                mask = decode_mask(d["mask_bits"])
+                left, top, right, bottom = max(0, x1-2), max(0, y1-2), x2+3, y2+3
+                if np.count_nonzero(mask[top:bottom, left:right]) < np.count_nonzero(mask):
+                    left, top, right, bottom = 0, 0, mask.shape[1], mask.shape[0]
+                mask = mask[top:bottom, left:right]
             else:
-                cv2.fillPoly(tint, [poly], color)
-            canvas = cv2.addWeighted(canvas, .7, tint, .3, 0)
+                left, top, w, h = cv2.boundingRect(poly)
+                left, top = max(0, left), max(0, top)
+                mask = np.zeros(canvas[top:top+h, left:left+w].shape[:2], np.uint8)
+                right, bottom = left+mask.shape[1], top+mask.shape[0]
+                cv2.fillPoly(mask, [poly-[left, top]], 1)
+                mask = mask > 0
+            area = canvas[top:bottom, left:right]
+            area[mask] = np.rint(area[mask]*.7+np.array(color)*.3).astype(np.uint8)
             cv2.polylines(canvas, [poly], True, color, thickness)
         if o.get("boxes"):
             cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness)
@@ -311,19 +396,34 @@ def natural_key(path):
     return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", str(path))]
 
 
+def video_timestamps(path: Path) -> list[float]:
+    """Presentation time of every frame, also with a variable frame rate."""
+    from .engine import HIDDEN
+    # FFmpeg decodes with several threads, and it is the only one of the two tools in
+    # the packaged program. Versions before 6.1 do not know these options.
+    commands = [["ffmpeg", "-v", "error", "-nostdin", "-copyts", "-i", str(path), "-map", "0:v:0", "-fps_mode", "passthrough",
+                 "-enc_time_base", "demux", "-f", "framecrc", "-"],
+                ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_frames",
+                 "-show_entries", "frame=best_effort_timestamp_time", "-of", "json", str(path)]]
+    problem = "FFmpeg is missing"
+    for command in commands:
+        if not shutil.which(command[0]):
+            continue
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", **HIDDEN)
+        if result.returncode:
+            problem = result.stderr.strip()
+        elif command[0] == "ffprobe":
+            return [float(frame.get("best_effort_timestamp_time", "nan")) for frame in json.loads(result.stdout)["frames"]]
+        else:
+            unit = Fraction(re.search(r"^#tb 0: (\S+)", result.stdout, re.MULTILINE)[1])
+            # stream, dts, pts, duration, size, checksum
+            return [round(float(int(line.split(",")[2])*unit), 6) for line in result.stdout.splitlines() if line.startswith("0,")]
+    raise ValueError(f"Cannot read video {path}: {problem}")
+
+
 def discover_video(path: Path) -> dict[str, list[InputFrame]]:
-    """Index presentation timestamps, including variable-frame-rate video."""
-    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_frames",
-           "-show_entries", "frame=best_effort_timestamp_time", "-of", "json", str(path)]
-    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-    if result.returncode:
-        raise ValueError(f"Cannot read video {path}: {result.stderr.strip()}")
     frames = []
-    for index, frame in enumerate(json.loads(result.stdout)["frames"]):
-        value = frame.get("best_effort_timestamp_time")
-        if value is None:
-            raise ValueError(f"Video frame {index} has no presentation timestamp")
-        timestamp = float(value)
+    for index, timestamp in enumerate(video_timestamps(path)):
         if not np.isfinite(timestamp) or (frames and timestamp <= frames[-1].timestamp):
             raise ValueError(f"Video frame {index} has an invalid presentation timestamp")
         frames.append(InputFrame(path, timestamp, index, "video", {
@@ -404,7 +504,9 @@ class AnalysisJob:
     def stop(self):
         self.stop_event.set()
 
-    def run(self, infer=True, *, save_base_images=True):
+    def run(self, infer=True, *, save_base_images=None):
+        """save_base_images: None saves lossless images for photo input; for video
+        input, one small video per ROI is enough to review and redraw the result."""
         self.config.validate()
         # Discover inputs before creating the output directory inside the tree.
         groups = discover_sequences(self.root, self.config.analysis.sequence_interval_s,
@@ -419,6 +521,13 @@ class AnalysisJob:
         reader_path = None
         segment_hashes = {}
         fixed_counts = {}
+        cfg = self.config
+        # These results need the whole recording, so tracks are written at the end.
+        deferred = infer and (cfg.analysis.tracker in ("hybrid", "idtracker") or bool(cfg.analysis.known_objects))
+        roi_videos = {}
+        positions = defaultdict(list)       # stream -> [(frames row, timestamp)]
+        summary_hybrid = {}
+        shown = {}
         count = 0
         error = None
         try:
@@ -426,7 +535,6 @@ class AnalysisJob:
                 self.status("loading_models", {})
                 pipeline = self.pipeline_factory(self.config.analysis)
                 atomic_json(store.path/"models.json", pipeline.provenance)
-            cfg = self.config
             total = sum(len(xs) for xs in groups.values())
             for group, inputs in groups.items():
                 if self.stop_event.is_set():
@@ -436,6 +544,11 @@ class AnalysisJob:
                 pending = []
                 previous = None
                 origin = inputs[0].timestamp
+                from_video = "video_frame" in inputs[0].metadata
+                keep_images = not from_video if save_base_images is None else save_base_images
+                make_roi_video = infer and (from_video if save_base_images is None else deferred and not keep_images)
+                steps = np.diff([source.timestamp for source in inputs[:500]])
+                input_fps = min(500., max(.01, 1/float(np.median(steps)))) if len(steps) and np.median(steps) > 0 else cfg.storage.video_fps
 
                 def prepare(source):
                     nonlocal reader, reader_path
@@ -492,10 +605,15 @@ class AnalysisJob:
                                   {**source.metadata, "sensor_to_tile": t.sensor_to_tile, "bounds": t.bounds, "geometry": report}, t.valid_mask)
                                  for t in split if not desired_roi or t.key == desired_roi]
                     prepared = {}
-                    for stream, tile, metadata, mask in tiles:
-                        predictions = pipeline.infer(tile, mask) if pipeline else []
-                        metadata = {**metadata, "input_path": str(source.path), "input_timestamp": source.timestamp,
-                                    "model_evidence": deepcopy(getattr(pipeline, "last_evidence", []))}
+                    images, masks = [t[1] for t in tiles], [t[3] for t in tiles]
+                    if pipeline is None:
+                        found = [([], [])]*len(tiles)
+                    elif hasattr(pipeline, "infer_many"):
+                        found = pipeline.infer_many(images, masks)
+                    else:
+                        found = [(pipeline.infer(image, mask), []) for image, mask in zip(images, masks)]
+                    for (stream, tile, metadata, mask), (predictions, evidence) in zip(tiles, found):
+                        metadata = {**metadata, "input_path": str(source.path), "input_timestamp": source.timestamp, "model_evidence": evidence}
                         if mask is not None:
                             metadata["valid_region_bits"] = encode_mask(mask > 0)
                         metadata["tile_size"] = [tile.shape[1], tile.shape[0]]
@@ -542,19 +660,34 @@ class AnalysisJob:
                                 d["area_um2"] = d["area_px2"]*cfg.analysis.pixel_size_um**2
                         if stream not in trackers:
                             trackers[stream] = make_tracker(cfg.analysis, stream)
-                            if cfg.analysis.tracker == "fixed":
+                            if getattr(trackers[stream], "statistics", None):
                                 fixed_counts[stream] = trackers[stream].statistics
                         tracks = trackers[stream].update(ds, source.timestamp) if pipeline else []
                         # Save a lossless base for future overlay editing, without rerunning YOLO.
                         tile_path = Path("base")/stream/f"{source.sequence:010d}.png"
-                        if save_base_images:
+                        if keep_images:
                             write_image(store.path/tile_path, image)
+                        if make_roi_video:
+                            if stream not in roi_videos:
+                                roi_videos[stream] = VideoSink(store.path/"roi"/stream/"roi", roi_video_config(cfg, input_fps), (image.shape[1], image.shape[0]))
+                            video_path, video_frame = roi_videos[stream].write(image, source.timestamp)
+                            if not keep_images:
+                                metadata = {**metadata, "source_video_frame": source.metadata.get("video_frame"),
+                                            "video_path": video_path.relative_to(store.path).as_posix(), "video_frame": video_frame}
                         meta = {**metadata, "input_path": str(source.path), "input_sha256": segment_hashes.get(source.path) or file_hash(source.path),
                                 "elapsed_s": source.timestamp-origin, "coordinates": "processed tile pixels"}
                         store.frame(stream, source.sequence, source.timestamp, source.timestamp,
-                                    metadata.get("original_path") or ("" if "video_frame" in source.metadata else str(source.path)), tile_path.as_posix() if save_base_images else "", meta, ds, tracks)
+                                    metadata.get("original_path") or ("" if "video_frame" in source.metadata else str(source.path)), tile_path.as_posix() if keep_images else "", meta, ds, tracks,
+                                    commit=count % 25 == 24)
+                        if deferred:
+                            row = store.db.execute("SELECT last_insert_rowid()").fetchone()[0]
+                            positions[stream].append((row, source.timestamp, source.sequence, np.array([d["bbox"] for d in ds], float).reshape(-1, 4)))
+                        make_video = (cfg.storage.annotated_video and not deferred) or not infer
+                        if not make_video and time.monotonic()-shown.get(stream, -1) < .1:
+                            continue
+                        shown[stream] = time.monotonic()
                         annotated = render(image, [d for d in ds if d.get("positive", True)], tracks, source.timestamp-origin, cfg.analysis)
-                        if cfg.storage.annotated_video or not infer:
+                        if make_video:
                             if stream not in videos:
                                 video_cfg = AppConfig.from_dict(cfg.to_dict())
                                 video_cfg.capture.mode = "timelapse"
@@ -578,6 +711,16 @@ class AnalysisJob:
                 if pending and not self.stop_event.is_set():
                     source, prepared = pending[0]
                     consume(source, prepared, previous, None)
+                if deferred:
+                    store.commit()
+                    waiting = list(trackers)
+                    for stream in waiting:
+                        if stream in roi_videos:
+                            roi_videos[stream].close()
+                    recognized = self.recognize({s: (trackers[s], positions[s], roi_videos.get(s)) for s in waiting}, from_video)
+                    for stream in waiting:
+                        summary_hybrid[stream] = self.finish_stream(stream, trackers[stream], positions.pop(stream), roi_videos.get(stream),
+                                                                    recognized.get(stream, (None, {})), videos)
             with store.lock:
                 recorded = store.db.execute("SELECT COUNT(*) FROM frames").fetchone()[0]
             if recorded == 0 and not self.stop_event.is_set():
@@ -589,12 +732,19 @@ class AnalysisJob:
             if reader is not None:
                 reader.release()
             summaries = {}
+            for video in roi_videos.values():
+                try:
+                    video.close()
+                except Exception as caught:
+                    error = error or caught
             for stream, video in videos.items():
                 try:
                     summaries[stream] = video.close()
                 except Exception as caught:
                     error = error or caught
             summary = {"input_frames": count, "input_root": str(self.root), "videos": summaries, "error": str(error) if error else None}
+            if summary_hybrid:
+                summary["tracking"] = summary_hybrid
             if fixed_counts:
                 summary["fixed_number"] = fixed_counts
                 # A mistyped ROI name would otherwise silently use the default number.
@@ -607,14 +757,154 @@ class AnalysisJob:
             raise error
         return store.path
 
+    def recognize(self, streams: dict, from_video: bool) -> dict:
+        """Run idtracker.ai where it can help: {stream: (Appearance or None, report)}."""
+        from . import engine
+        results, work = {}, {}
+        for stream, (tracker, frames, roi_video) in streams.items():
+            if not isinstance(tracker, HybridTracker):
+                continue
+            animals = animals_in(self.config.analysis, stream)
+            reason = appearance_obstacle(animals, frames, from_video and roi_video is not None, engine.idtracker_command() is not None)
+            if reason:
+                results[stream] = None, {"idtracker_skipped": reason}
+            else:
+                work[stream] = animals, [f[3] for f in frames], roi_video.video_path
+        device = resolve_device(self.config.analysis.device)
+        progress = {"done": 0, "total": len(work)}
 
-def redraw_cache(run: Path, config: AppConfig, stop: threading.Event | None = None, status=lambda kind, data: None) -> Path:
+        def run(stream):
+            animals, boxes, video = work[stream]
+            tell = lambda line="": self.status("tracking_stage", {"stream": stream, "engine": "idtracker.ai", "detail": line, **progress})
+            if self.stop_event.is_set():
+                return None, {"idtracker_skipped": "cancelled"}
+            tell()
+            try:
+                found, settings = engine.run_idtracker(video, boxes, animals, self.store.path/"idtracker"/stream, tell, self.stop_event, device)
+                return found, {"idtracker": {"score": found.score, "accuracy": found.accuracy, "coverage": found.coverage, "reliable": found.reliable,
+                                             "settings": {k: v for k, v in settings.items() if k not in ("arena", "trials")}}}
+            except engine.Cancelled:
+                return None, {"idtracker_skipped": "cancelled"}
+            except Exception as caught:
+                # One ROI that idtracker.ai cannot handle must not cost the others.
+                self.store.event("idtracker_error", {"stream": stream, "error": str(caught)})
+                self.status("idtracker_error", {"stream": stream, "error": str(caught)[-600:]})
+                return None, {"idtracker_skipped": "failed"}
+            finally:
+                progress["done"] += 1
+                tell()
+        if work:
+            with ThreadPoolExecutor(parallel_recognitions(device)) as pool:
+                results.update(zip(work, pool.map(run, work)))
+        return results
+
+    def finish_stream(self, stream, tracker, frames, roi_video, recognized, videos) -> dict:
+        """Second pass over one ROI: decide the identities, store them, draw the video."""
+        from . import hybrid
+        cfg, store = self.config, self.store
+        boxes = [f[3] for f in frames]
+        points = [hybrid.centers(b) for b in boxes]
+        sizes = np.concatenate([b for b in boxes if len(b)] or [np.zeros((0, 4))])
+        body = float(np.median(np.hypot(sizes[:, 2]-sizes[:, 0], sizes[:, 3]-sizes[:, 1]))) if len(sizes) else 0.
+        appearance, report = recognized
+        report = {"animals": animals_in(cfg.analysis, stream), **report}
+        candidates = tracker.candidates if isinstance(tracker, HybridTracker) else {cfg.analysis.tracker: self.stored_ids([f[0] for f in frames])}
+        name, links, ids, tables = hybrid.choose(candidates, points, appearance, body, "idtracker" if cfg.analysis.tracker == "idtracker" else "")
+        known = [(k["frame"], k["bbox"], k["id"]) for k in cfg.analysis.known_objects if names_stream(k["stream"], stream)]
+        ids = hybrid.renumber(links, ids, boxes, known)
+        report.update(chosen=name, differences={other: len(hybrid.differences(links, table)) for other, (table, _) in tables.items()
+                                                if other not in (name, "ukf")})
+        store.candidates(stream, {n: [[f[2], {int(j): i for j, i in zip(row, numbers) if j >= 0}] for f, row in zip(frames, table)]
+                                  for n, (table, numbers) in {**tables, name: (links, ids)}.items()})
+        recorder = hybrid.TrackRecorder(cfg.analysis.trail_length)
+        reader = None
+        if cfg.storage.annotated_video:
+            drawing = AppConfig.from_dict(cfg.to_dict())
+            drawing.capture.mode = "timelapse"
+        try:
+            for k, (row, timestamp, _, _) in enumerate(frames):
+                processed, metadata, ds = store.db.execute("SELECT processed_path,metadata,detections FROM frames WHERE id=?", (row,)).fetchone()
+                metadata, ds = json.loads(metadata), json.loads(ds)
+                tracks = recorder.frame(ds, [(ids[c], int(j)) for c, j in enumerate(links[k]) if j >= 0], timestamp)
+                with store.lock:
+                    store.db.execute("UPDATE frames SET detections=?, tracks=? WHERE id=?", (json.dumps(ds, allow_nan=False), json.dumps(tracks, allow_nan=False), row))
+                    if k % 200 == 199:
+                        store.db.commit()
+                if not cfg.storage.annotated_video or self.stop_event.is_set():
+                    continue
+                if processed:
+                    image = read_image(store.path/processed)
+                else:
+                    if reader is None:
+                        store.commit()
+                        reader = cv2.VideoCapture(str(roi_video.video_path))
+                    ok, image = reader.read()
+                    if not ok:
+                        raise ValueError(f"Cannot read frame {k} of {roi_video.video_path}")
+                    image = image[:metadata["tile_size"][1], :metadata["tile_size"][0]]
+                annotated = render(image, [d for d in ds if d.get("positive", True)], tracks, metadata["elapsed_s"], cfg.analysis)
+                if stream not in videos:
+                    videos[stream] = VideoSink(store.path/"videos"/stream/"analysis", drawing, (image.shape[1], image.shape[0]))
+                videos[stream].write(annotated, timestamp)
+        finally:
+            store.db.commit()
+            if reader is not None:
+                reader.release()
+        self.status("tracking_result", {"stream": stream, **report})
+        return report
+
+    def stored_ids(self, rows) -> list[dict[int, int]]:
+        found = []
+        for row in rows:
+            ds = json.loads(self.store.db.execute("SELECT detections FROM frames WHERE id=?", (row,)).fetchone()[0])
+            found.append({i: d["track_id"] for i, d in enumerate(ds) if "track_id" in d})
+        return found
+
+
+def roi_video_config(config: AppConfig, fps: float) -> AppConfig:
+    """Visually lossless, one file, one video frame per input frame."""
+    cfg = AppConfig.from_dict(config.to_dict())
+    cfg.capture.mode = "timelapse"
+    s = cfg.storage
+    s.video_container, s.video_crf, s.video_bitrate_mbps, s.video_fps, s.segment_s = "mp4", 12, 1000., fps, 1e9
+    return cfg
+
+
+def parallel_recognitions(device: str) -> int:
+    """Two ROIs at once finish sooner, but only if the graphics card has room for both."""
+    if not device.startswith("cuda"):
+        return 1
+    try:
+        import torch
+        return 2 if torch.cuda.mem_get_info(device)[0] > 14e9 and (os.cpu_count() or 1) >= 8 else 1
+    except (ImportError, RuntimeError):
+        return 1
+
+
+def appearance_obstacle(animals, frames, is_video, available) -> str:
+    """Why idtracker.ai cannot help in this ROI; empty when it can."""
+    if animals is None:
+        return "number_unknown"
+    if animals < 2:
+        return "single_animal"
+    if not is_video or len(frames) < 300:
+        return "needs_longer_video"
+    return "" if available else "not_installed"
+
+
+def redraw_cache(run: Path, config: AppConfig, stop: threading.Event | None = None, status=lambda kind, data: None, streams=None) -> Path:
     output = run/("redraw_"+time.strftime("%Y%m%d_%H%M%S"))
     output.mkdir(exist_ok=False)
     config.save(output/"settings.json", redact=True)
     videos = {}
+    from .sources import RunImages
+    images = RunImages(run)
     with sqlite3.connect(run/"records.sqlite") as db:
-        rows = db.execute("SELECT stream,timestamp,processed_path,metadata,detections,tracks FROM frames ORDER BY stream,timestamp,id")
+        chosen = [r[0] for r in db.execute("SELECT DISTINCT stream FROM frames") if streams is None or r[0] in streams]
+        marks = ",".join("?"*len(chosen))
+        total = db.execute(f"SELECT COUNT(*) FROM frames WHERE stream IN ({marks})", chosen).fetchone()[0]
+        rows = db.execute("SELECT stream,timestamp,processed_path,metadata,detections,tracks FROM frames "
+                          f"WHERE stream IN ({marks}) ORDER BY stream,timestamp,id", chosen)
         try:
             for count, (stream, timestamp, path, meta, ds, tracks) in enumerate(rows, 1):
                 if stop and stop.is_set():
@@ -629,15 +919,16 @@ def redraw_cache(run: Path, config: AppConfig, stop: threading.Event | None = No
                     inverse = np.linalg.inv(metadata.get("sensor_to_tile", np.eye(3)))
                     detections, track_records = project_overlays(detections, track_records, inverse, (image.shape[1], image.shape[0]))
                 else:
-                    image = read_image(run/path)
+                    image = images.read("", path, metadata)
                 frame = render(image, [d for d in detections if d.get("positive", True)], track_records, metadata.get("elapsed_s", timestamp), config.analysis)
                 if stream not in videos:
                     cfg = AppConfig.from_dict(config.to_dict())
                     cfg.capture.mode = "timelapse"
                     videos[stream] = VideoSink(output/stream/"redraw", cfg, (image.shape[1], image.shape[0]))
                 videos[stream].write(frame, timestamp)
-                status("redraw_progress", {"frames": count})
+                status("redraw_progress", {"current": count, "total": total})
         finally:
+            images.close()
             for sink in videos.values():
                 sink.close()
     return output

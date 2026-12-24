@@ -24,7 +24,7 @@ $env:PYINSTALLER_CONFIG_DIR = "$PWD\.cache\pyinstaller"
 .\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --workpath build/windows packaging/windows.spec
 ```
 
-Output: `dist/UVC-Lab-0.3.0-Windows-x64.exe`.
+Output: `dist/zVision-Lab-0.4.0-Windows-x64.exe`.
 The spec isolates DLL search paths from unrelated developer tools. Keep
 `--clean` when rebuilding after a change to native dependencies.
 
@@ -32,13 +32,14 @@ Use `Start-Process -Wait` for the windowed executable in scripts. Its explicit
 self-test writes a structured report and data to the chosen directory:
 
 ```powershell
-$exe = (Resolve-Path dist/UVC-Lab-0.3.0-Windows-x64.exe).Path
+$exe = (Resolve-Path dist/zVision-Lab-0.4.0-Windows-x64.exe).Path
 Start-Process -FilePath $exe -ArgumentList '--self-test', 'G:\uvc-release-test' -Wait -WindowStyle Hidden
 Get-Content G:\uvc-release-test\self-test.json
 ```
 
 It checks frozen camera-helper subprocesses, all three Qt languages, simulated
-acquisition, MP4/AVI, Excel, and actual YOLO26 segmentation/pose fusion. A passing
+acquisition, MP4/AVI, Excel, actual YOLO26 segmentation/pose fusion, photo and
+video analysis in the separate process, and a stored track correction. A passing
 report has `ok: true` and `frozen: true`. It does not validate physical cameras or
 motors.
 
@@ -46,6 +47,13 @@ The executable is not UPX-packed or code-signed. Publish SHA-256 checksums, sour
 build recipes, model origins, dependency versions, and third-party notices with
 the release. The bootloader extracts native dependencies on startup.
 
-Data/logs live under `%LOCALAPPDATA%\UVC Lab`, not the extraction directory.
+Run the self-test and one video analysis with a PATH that holds only `System32`.
+Otherwise an FFmpeg installed on the build computer hides missing files.
+
+The optional GPU environment is not bundled. The package contains the program's source
+files under `engine_source`, which that environment runs with its own Python.
+
+Data/logs live under `%LOCALAPPDATA%\zVision Lab`, not the extraction directory. A
+folder named `UVC Lab` from version 0.3 or earlier is used instead if it exists.
 `UVC_LAB_DATA_DIR` redirects this for testing. Exact bundled model basenames
 resolve to bundled resources; missing custom paths are not silently substituted.

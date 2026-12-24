@@ -3,25 +3,31 @@
 Install from the uvc_cam_pack source directory with `python -m pip install -e ".[ai,agent]"`. The GUI EXE bundles the imaging runtime. The MCP host launches the source installation with the selected Python interpreter.
 
 ```json
-{"mcpServers":{"uvc-lab":{"command":"G:/uvc_cam_pack/.venv/Scripts/python.exe","args":["-m","uvc_lab.mcp_server"]}}}
+{"mcpServers":{"zvision-lab":{"command":"G:/uvc_cam_pack/.venv/Scripts/python.exe","args":["-m","uvc_lab.mcp_server"]}}}
 ```
 
-Replace the example interpreter with an absolute path on the agent machine. Use absolute profile, model, source and storage paths when the host starts in another directory. Copy the supplied `skills/uvc-lab` folder into the agent's skill directory.
+Replace the example interpreter with an absolute path on the agent machine. Use absolute profile, model, source and storage paths when the host starts in another directory. Copy the supplied `skills/zvision-lab` folder into the agent's skill directory.
 
 | MCP tool | JSON CLI command after `python -m uvc_lab.agent` | Result |
 |---|---|---|
 | validate_profile(profile) | validate PROFILE | Profile validation and disk estimate |
 | capture(profile) | capture PROFILE | Completed capture directory |
-| analyze(profile, source) | analyze PROFILE RUN_OR_IMAGES | Analysis directory and workbook |
+| analyze(profile, source) | analyze PROFILE RUN_VIDEO_OR_IMAGES | Analysis directory and workbook |
 | export_report(source) | export RUN | Rebuilt report.xlsx |
 
 CLI stdout is a JSON object. Errors return exit status 1 and an error message. Capture uses the profile's cameras, motion controller and duration. Use a finite duration. The demo profile is suitable for software-only testing. Allow the MCP client sufficient time for a capture or analysis call. Existing GUI and headless options remain available with `python -m uvc_lab --help`.
+
+## Tracking
+
+`analysis.tracker` accepts `hybrid` (default), `idtracker`, `ukf`, `sort` and `bytetrack`. Set `animals_per_roi`, and `animals_by_roi` for wells that differ; IDs then stay 1 to N with every tracker. `fixed` from version 0.3 is still accepted.
+
+`hybrid` needs the number of animals, a video of at least 300 frames and the AI components to use idtracker.ai. Install the components once from the window, or set `ZVISION_LAB_ENGINE` to an existing environment. Expect one to ten minutes per ROI on a GPU. `summary.tracking` in `manifest.json` lists for every ROI which result was `chosen`, the quality measures of idtracker.ai, why it was skipped, and how many `differences` the other results have. The `candidates` table in `records.sqlite` holds every result.
 
 ## Workbook
 
 Spots is sheet 1 for SOMTrack coordinate-table imports. Each row is a positive, associated detection. TRACK_ID combines stream and identity. POSITION_X/Y are measured bounding-box centers in tile pixels. POSITION_T is elapsed acquisition time in seconds for analysis runs. Assign experimental groups and replicates in SOMTrack. Capture alone has no tracks. For sheets exceeding Excel's row limit, load each numbered Spots sheet with the same experimental assignment.
 
-Keypoints and Segments report model-level measurements in tile pixels, with zero-based point and vertex indices. Use the positive column to filter low-confidence evidence. Segments includes disconnected components and holes, with parent_contour = -1 for roots. Older polygon-only data exports its stored vertices. Custom pose models can supply comma-separated joint names in the model table or an ordered keypoint_labels array in JSON. Unnamed points have stable indexed labels.
+Keypoints and Segments report model-level measurements in tile pixels, with zero-based point and vertex indices. Above 1,000 images, Segments and the JSON columns leave out outlines and masks; read them from `records.sqlite`. Use the positive column to filter low-confidence evidence. Segments includes disconnected components and holes, with parent_contour = -1 for roots. Older polygon-only data exports its stored vertices. Custom pose models can supply comma-separated joint names in the model table or an ordered keypoint_labels array in JSON. Unnamed points have stable indexed labels.
 
 ## Recording and disk use
 
