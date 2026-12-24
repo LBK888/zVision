@@ -14,7 +14,7 @@
 
 ## 直接啟動
 
-Windows 使用者可從 [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.1) 下載 **`UVC-Lab-0.2.1-Windows-x64.exe`**，直接執行，不需另外安裝 Python 或 FFmpeg。單檔 CPU 版內含預設 YOLO26 segmentation／pose 權重；自訓模型可在介面選取。需要 CUDA 時請使用原始碼與對應的 CUDA PyTorch。
+Windows 使用者可從 [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.3.0) 下載 **`UVC-Lab-0.3.0-Windows-x64.exe`**，直接執行，不需另外安裝 Python 或 FFmpeg。單檔 CPU 版內含預設 YOLO26 segmentation／pose 權重；自訓模型可在介面選取。需要 CUDA 時請使用原始碼與對應的 CUDA PyTorch。
 
 EXE 啟動時會解壓執行環境到暫存目錄，請保留足夠暫存空間並等待啟動。快取、日誌與預設相對輸出目錄位於 `%LOCALAPPDATA%\UVC Lab`；實驗影像可另選硬碟。此版本未做程式碼簽章，可對照 Release 的 SHA-256 檢查下載完整性。
 
@@ -59,7 +59,7 @@ EXE 啟動時會解壓執行環境到暫存目錄，請保留足夠暫存空間�
 | 影像與影片 | 未處理 raw + processed；PNG／TIFF／JPEG；MP4 H.264 CRF 與 AVI MJPEG；影片分段與 CFR 重取樣統計 |
 | YOLO26 | detect／segment／pose、自訓模型、多模型同圖屬性融合、confidence／類別篩選與語意映射 |
 | 複雜分析 | 前／本／後張 2/3 與 ±90° 2/3；同類且同物體一對一投票，原始候選保留供稽核 |
-| 追蹤與報表 | 修正後的 UKF／SORT／ByteTrack 適配版；每 stream 隔離；速度 px/s、mask 面積、pose、Excel 與環境折線圖 |
+| 追蹤與報表 | 已知每個 ROI 隻數時的「固定隻數」追蹤；修正後的 UKF／SORT／ByteTrack 適配版；每 stream 隔離；速度 px/s、mask 面積、pose、Excel 與環境折線圖 |
 | 研究紀錄 | 設定 JSON、manifest、軟體／驅動／模型 SHA-256、SQLite、來源 hash、轉換與量測證據；支援無 UI CLI |
 
 ## 常用設定檔
@@ -82,6 +82,18 @@ EXE 啟動時會解壓執行環境到暫存目錄，請保留足夠暫存空間�
 將這個片段放在完整設定的 `analysis` 內。進階 JSON 保留其餘欄位，包含 `fusion_iou`、`consensus_iou`、`class_similarity`（例如 `{"larva|pupa": 0.5}`）、ByteTrack high／low threshold、軌跡長度、顏色與相機原生 AE 數值。官方 pose 預訓練模型針對 person，其他物種需要相應的自訓模型。
 
 `gating_px` 是軌跡與偵測框可以配對的最大距離，單位為分析影像的像素。0.2.1 起預設為 100（原為 1000），且與預測框完全不重疊的框不會配對。請依動物大小與影像比例，在**「YOLO 與追蹤」→「追蹤距離限制（像素）」**調整；先前存下的設定檔會保留自己的數值。
+
+### 固定隻數追蹤
+
+已知每孔有幾隻時，在**「YOLO 與追蹤」→「追蹤演算法」選「固定隻數」**，再填「每個 ROI 的隻數」。整段影片的 ID 固定為 1 到 N，漏偵測或突然衝刺後不會產生新 ID。請先把孔盤切成每孔一個 ROI。
+
+```json
+{"tracker": "fixed", "animals_per_roi": 3, "animals_by_roi": {"r01_c02": 5, "r02_c03": 0}}
+```
+
+各孔隻數不同時，在「隻數不同的 ROI」填 `r01_c02=5, r02_c03=0`：第 1 列第 2 欄 5 隻、第 2 列第 3 欄為空孔。也可以用完整的 ROI 名稱（`plate_r01_c02`）或 stream 名稱。此模式不看類別，也不使用追蹤 IoU、遺失保留張數與確認次數；追蹤距離限制只在有動物沒被偵測到時使用。
+
+以 12 孔、20 FPS 斑馬魚影片（38 隻、35.3 萬個魚·影格，自訓 YOLOv12 權重）的相同偵測結果比較：UKF 產生 1,929 個 ID（IDF1 16.7%），固定隻數為 38 個（IDF1 87.2%）。對照標準只在可疑時刻逐一核對修正，並非人工逐格標註。**兩隻接觸或同時消失後 ID 仍可能互換**，這批影片平均每孔約 1 次，請檢查這些時刻。`manifest.json` 會列出每個 ROI 的框數多於或少於設定的影格數；經常多於設定，通常表示隻數填得太少。
 
 ## 外部 ESP32／Pi／PC
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import dataclass, field
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
@@ -90,3 +91,114 @@ class StreamTracker:
                     detections[j]["track_id"] = records[i]["id"]
                     records[i]["positive"] = detections[j].get("positive", True)
         return records
+
+
+def names_stream(roi: str, stream: str) -> bool:
+    """A full stream path, an ROI cell ("plate_r01_c02") or only its grid position ("r01_c02")."""
+    tail = stream.rsplit("/", 1)[-1]
+    return stream == roi or tail == roi or tail.endswith("_"+roi)
+
+
+def animals_in(config: AnalysisConfig, stream: str) -> int:
+    """Number of animals expected in a stream; the longest matching ROI name wins."""
+    matches = [roi for roi in config.animals_by_roi if names_stream(roi, stream)]
+    return config.animals_by_roi[max(matches, key=len)] if matches else config.animals_per_roi
+
+
+@dataclass
+class Identity:
+    id: int
+    center: np.ndarray
+    seen: float         # timestamp of the last observation
+    age: int = 0
+    hits: int = 0
+    missed: int = 0     # updates since the last observation
+    trail: list = field(default_factory=list)
+
+
+class FixedCountTracker:
+    """Keeps exactly the known number of identities; it never issues another ID.
+
+    Identities seen in the last few updates choose first. A hidden one may only
+    take what they leave over, so it cannot steal a visible animal's detection.
+    Two animals can still exchange IDs while they touch or hide.
+    There is no motion model: small animals dart too abruptly for prediction to
+    help. Class labels are ignored because they flicker on the same animal.
+    """
+    HIDDEN_AFTER = 3    # missed updates before an identity may reappear anywhere
+    DUPLICATE_IOU = .5  # overlapping boxes above this are one animal
+
+    def __init__(self, config: AnalysisConfig, animals: int):
+        self.config, self.animals = config, animals
+        self.identities: list[Identity] = []
+        self.previous = None
+        # Tells the user when the configured number does not fit the footage.
+        self.statistics = {"animals": animals, "frames": 0, "frames_with_fewer": 0, "frames_with_more": 0}
+
+    def distinct(self, detections):
+        kept = []
+        for d in sorted(detections, key=lambda d: -d["confidence"]):
+            box = np.asarray(d["bbox"], float)
+            if np.isfinite(box).all() and box[2] > box[0] and box[3] > box[1] and \
+                    all(iou(box, other["bbox"]) < self.DUPLICATE_IOU for other in kept):
+                kept.append(d)
+        return kept
+
+    def update(self, detections: list[dict], timestamp: float) -> list[dict]:
+        if self.previous is not None and timestamp <= self.previous:
+            raise ValueError("Tracking timestamps must be strictly increasing within a stream")
+        self.previous = timestamp
+        free = self.distinct(detections)
+        self.statistics["frames"] += 1
+        self.statistics["frames_with_fewer"] += len(free) < self.animals
+        self.statistics["frames_with_more"] += len(free) > self.animals
+        for identity in self.identities:
+            identity.age += 1
+            identity.missed += 1
+        records = []
+
+        def observe(identity, d):
+            center = np.array([(d["bbox"][0]+d["bbox"][2])/2, (d["bbox"][1]+d["bbox"][3])/2])
+            elapsed = timestamp-identity.seen
+            velocity = (center-identity.center)/elapsed if elapsed > 0 else np.zeros(2)
+            identity.center, identity.seen, identity.missed = center, timestamp, 0
+            identity.hits += 1
+            identity.trail = (identity.trail+[center.tolist()])[-self.config.trail_length:]
+            d["track_id"] = identity.id
+            records.append({"id": identity.id, "label": d["label"], "bbox": list(map(float, d["bbox"])),
+                            "confidence": float(d["confidence"]), "age": identity.age, "hits": identity.hits,
+                            "velocity_px_s": velocity.tolist(), "trail": list(identity.trail),
+                            "predicted_center": None, "positive": d.get("positive", True)})
+
+        def assign(identities, limit):
+            nonlocal free
+            if not identities or not free:
+                return
+            centers = np.array([[(d["bbox"][0]+d["bbox"][2])/2, (d["bbox"][1]+d["bbox"][3])/2] for d in free])
+            # Capped, so that leaving one far pair unlinked beats shifting everyone's ID.
+            distance = np.linalg.norm(np.array([i.center for i in identities])[:, None]-centers[None], axis=2)
+            taken = set()
+            for i, j in zip(*linear_sum_assignment(np.minimum(distance, limit))):
+                if distance[i, j] <= limit:
+                    observe(identities[i], free[j])
+                    taken.add(j)
+            free = [d for j, d in enumerate(free) if j not in taken]
+
+        visible = [i for i in self.identities if i.missed <= self.HIDDEN_AFTER]
+        hidden = [i for i in self.identities if i.missed > self.HIDDEN_AFTER]
+        # As many boxes as animals means every box is one of them, however far it moved.
+        assign(visible, np.inf if len(free) == self.animals else self.config.gating_px)
+        # While some animals have never been seen, a distant detection may be one
+        # of them. Once all are known, it can only be a hidden one.
+        assign(hidden, np.inf if len(self.identities) == self.animals else self.config.gating_px)
+        for d in free[:self.animals-len(self.identities)]:
+            x1, y1, x2, y2 = d["bbox"]
+            self.identities.append(Identity(len(self.identities)+1, np.array([(x1+x2)/2, (y1+y2)/2]), timestamp, age=1))
+            observe(self.identities[-1], d)
+        return sorted(records, key=lambda r: r["id"])
+
+
+def make_tracker(config: AnalysisConfig, stream: str):
+    if config.tracker == "fixed":
+        return FixedCountTracker(config, animals_in(config, stream))
+    return StreamTracker(config)

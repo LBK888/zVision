@@ -12,7 +12,7 @@
 
 ## Windows: download and run
 
-Download **`UVC-Lab-0.2.1-Windows-x64.exe`** from the [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.1). Run it directly; Python and a separate FFmpeg installation are not required.
+Download **`UVC-Lab-0.3.0-Windows-x64.exe`** from the [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.3.0). Run it directly; Python and a separate FFmpeg installation are not required.
 
 The Windows x64 CPU build includes PyQt6, PyTorch, Ultralytics, FFmpeg, and default **YOLO26 segmentation and pose** weights. Custom models can be selected in the interface. For CUDA, run the source with the appropriate CUDA-enabled PyTorch installation.
 
@@ -37,7 +37,7 @@ Try the interface without hardware:
 .\.venv\Scripts\python.exe -m uvc_lab --demo
 ```
 
-For the EXE, run `UVC-Lab-0.2.1-Windows-x64.exe --demo` or choose **Use simulated cameras**. Simulation is labeled and is never presented as a physical camera measurement.
+For the EXE, run `UVC-Lab-0.3.0-Windows-x64.exe --demo` or choose **Use simulated cameras**. Simulation is labeled and is never presented as a physical camera measurement.
 
 ## Workflow
 
@@ -64,7 +64,7 @@ Analysis prefers processed images by default. To redefine ROIs, choose **Process
 | Images/video | Raw + processed PNG/TIFF/JPEG; MP4 H.264 or AVI MJPEG; segments and timestamp-based CFR resampling |
 | YOLO26 | Detect/segment/pose, custom weights, multiple models, class mappings, confidence and class filters |
 | Consensus | Previous/current/next or original/CW/CCW 90°; object-level 2-of-3 voting with retained evidence |
-| Tracking/exports | Corrected UKF/SORT/ByteTrack adapter; stream isolation; px/s velocity, mask area, pose, Excel and environmental charts |
+| Tracking/exports | Fixed-number tracker for a known count per ROI; corrected UKF/SORT/ByteTrack adapter; stream isolation; px/s velocity, mask area, pose, Excel and environmental charts |
 | Reproducibility | Full settings JSON, manifests, package versions, model SHA-256, SQLite, source hashes, transforms, CLI |
 
 The trackers adapt the original zVision implementations; this is not a claim of conformance to the official ByteTrack reference implementation.
@@ -91,6 +91,18 @@ Models process the same ROI in order. Semantic class and IoU matching associate 
 Advanced JSON exposes fusion/consensus IoU, `class_similarity` such as `{"larva|pupa": 0.5}`, ByteTrack thresholds, trail length, overlay styling, and backend-specific exposure values. Unknown fields and invalid settings are rejected.
 
 `gating_px` limits how far, in analyzed-image pixels, a track may be from the detection it is linked to. The default is 100 since 0.2.1 (previously 1000), and boxes that do not overlap the predicted box are never linked. Adjust it to animal size and image scale under **YOLO & tracking → Tracking distance limit (px)**. Settings files saved earlier keep their own value.
+
+### Fixed number of animals per ROI
+
+When you know how many animals each well holds, choose **YOLO & tracking → Tracker → Fixed number of animals** and enter **Animals per ROI**. IDs stay 1 to N for the whole recording and no new ID is created after a missed detection or a sudden dart. Split the plate into one ROI per well first.
+
+```json
+{"tracker": "fixed", "animals_per_roi": 3, "animals_by_roi": {"r01_c02": 5, "r02_c03": 0}}
+```
+
+`animals_by_roi` overrides the number for single wells by row and column (`r01_c02`), full ROI name (`plate_r01_c02`) or full stream name; 0 marks an empty well. Class labels and `iou_threshold`, `max_age` and `min_hits` are not used. `gating_px` applies only when some animals are not detected.
+
+On 12 wells of 20 FPS zebrafish video (38 fish, 353,000 fish-frames, custom YOLOv12 weights), UKF produced 1,929 IDs (IDF1 16.7%) and the fixed-number tracker 38 (IDF1 87.2%) from the same detections. The reference tracks were checked and corrected only at doubtful moments; no person annotated them frame by frame. **Two animals can still swap IDs after touching or disappearing together**, about one swap per well here, so check those moments. `manifest.json` reports, per ROI, how many frames had more or fewer boxes than the number you set; many frames with more boxes usually mean the number is too low.
 
 ## ESP32, Raspberry Pi, or external PC
 

@@ -13,12 +13,12 @@ from uvc_lab.config import AppConfig, GeometryConfig, ROI
 from uvc_lab.geometry import GeometryProcessor, transform_points
 from uvc_lab.hardware import parse_sensor_line
 from uvc_lab.storage import estimate_storage, read_image, write_image
-from uvc_lab.tracking import StreamTracker
+from uvc_lab.tracking import StreamTracker, animals_in, make_tracker
 from uvc_lab.vendor.tracker import UnscentedKalmanFilter
 
 
-def det(box=(10, 20, 30, 40), label="animal", model="seg", **extra):
-    return {"bbox": list(box), "label": label, "confidence": .9, "model": model, **extra}
+def det(box=(10, 20, 30, 40), label="animal", model="seg", confidence=.9, **extra):
+    return {"bbox": list(box), "label": label, "confidence": confidence, "model": model, **extra}
 
 
 def test_config_roundtrip_and_reject_mistyped_fields(tmp_path):
@@ -93,6 +93,92 @@ def test_only_near_overlapping_boxes_are_linked(algorithm, box, moved, same):
     tracker = StreamTracker(cfg)
     first = tracker.update([det(box)], 0)[0]["id"]
     assert (tracker.update([det(moved)], 1)[0]["id"] == first) is same
+
+
+def fixed(animals, **options):
+    cfg = AppConfig().analysis
+    cfg.tracker, cfg.animals_per_roi = "fixed", animals
+    for name, value in options.items():
+        setattr(cfg, name, value)
+    return make_tracker(cfg, "camera/plate_r01_c01")
+
+
+def at(x, y=0, **extra):
+    return det((x, y, x+40, y+20), **extra)
+
+
+def positions(records):
+    return {r["id"]: r["bbox"][0] for r in records}
+
+
+def test_fixed_number_keeps_ids_through_a_dart_beyond_the_distance_limit():
+    tracker = fixed(3)
+    assert positions(tracker.update([at(0), at(300), at(600)], 0)) == {1: 0, 2: 300, 3: 600}
+    # 240 px in one frame and no overlap: UKF would start a fourth ID here.
+    assert positions(tracker.update([at(600), at(0, 240), at(300)], .05)) == {1: 0, 2: 300, 3: 600}
+    assert tracker.update([at(0, 240), at(300), at(600)], .1)[1]["velocity_px_s"] == [0, 0]
+
+
+def test_fixed_number_far_box_cannot_shift_the_ids_of_others():
+    tracker = fixed(3, gating_px=100)
+    tracker.update([at(0), at(90), at(900)], 0)
+    # Animal 1 darted past animal 2 while animal 3 is hidden. Linking 1->90 and
+    # 2->180 would fit the limit, but only one animal moved.
+    assert positions(tracker.update([at(90), at(180)], .05)) == {2: 90}
+
+
+def test_hidden_animal_returns_with_its_id_and_never_takes_a_visible_ones_box():
+    tracker = fixed(2)
+    tracker.update([at(0), at(100)], 0)
+    for i in range(1, 30):  # animal 1 hides; animal 2 passes over its last position
+        assert set(positions(tracker.update([at(100-4*i)], i/20))) == {2}
+    assert positions(tracker.update([at(-20), at(800)], 2)) == {1: 800, 2: -20}
+
+
+def test_fixed_number_ignores_label_flicker_duplicates_and_extra_boxes():
+    tracker = fixed(1)
+    for i, label in enumerate(["good", "bad", "good"]):
+        boxes = [at(5*i, label=label), at(5*i+2, label="other", confidence=.5), at(500, confidence=.4)]
+        records = tracker.update(boxes, i)
+        assert [(r["id"], r["label"]) for r in records] == [(1, label)]
+        assert [d.get("track_id") for d in boxes] == [1, None, None]
+    assert tracker.statistics == {"animals": 1, "frames": 3, "frames_with_fewer": 0, "frames_with_more": 3}
+    assert tracker.update([], 3) == []
+    with pytest.raises(ValueError, match="strictly increasing"):
+        tracker.update([], 3)
+
+
+def test_animals_not_seen_at_the_start_get_their_own_id():
+    tracker = fixed(3)
+    assert set(positions(tracker.update([at(0)], 0))) == {1}
+    for i in range(1, 10):
+        tracker.update([at(0)], i)
+    assert positions(tracker.update([at(0), at(700)], 10)) == {1: 0, 2: 700}
+    assert set(positions(tracker.update([at(0), at(700), at(350), at(1500)], 11))) == {1, 2, 3}
+
+
+def test_number_of_animals_can_differ_between_wells():
+    cfg = AppConfig().analysis
+    cfg.animals_per_roi = 3
+    cfg.animals_by_roi = {"r01_c02": 5, "other_r01_c02": 4, "r02_c03": 0}
+    assert animals_in(cfg, "camera-0/A1/plate_r01_c01") == 3
+    assert animals_in(cfg, "camera-0/A1/plate_r01_c02") == 5
+    assert animals_in(cfg, "camera-0/A1/other_r01_c02") == 4
+    cfg.tracker = "fixed"
+    assert make_tracker(cfg, "camera-0/A1/plate_r02_c03").update([at(0)], 0) == []
+
+
+def test_fixed_number_must_be_configured(tmp_path):
+    cfg = AppConfig()
+    cfg.analysis.tracker = "fixed"
+    with pytest.raises(ValueError, match="number of animals"):
+        cfg.validate()
+    cfg.analysis.animals_by_roi = {"r01_c01": 2}
+    cfg.save(tmp_path/"settings.json")
+    assert AppConfig.load(tmp_path/"settings.json").analysis.animals_by_roi == {"r01_c01": 2}
+    cfg.analysis.animals_by_roi = {"r01_c01": -1}
+    with pytest.raises(ValueError, match="whole numbers"):
+        cfg.validate()
 
 
 def test_missing_observation_not_counted_as_detection():

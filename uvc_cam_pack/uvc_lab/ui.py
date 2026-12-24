@@ -623,15 +623,32 @@ class MainWindow(QMainWindow):
         self.line(form, "device", "analysis.device")
         self.combo(form, "consensus", "analysis.consensus", [(key, key) for key in ["none", "temporal", "rotation"]])
         self.spin(form, "vote_iou", "analysis.consensus_iou", .01, 1, 2)
-        self.combo(form, "tracker", "analysis.tracker", [(x, None) for x in ["ukf", "sort", "bytetrack"]])
-        self.spin(form, "iou", "analysis.iou_threshold", .01, 1, 2)
+        self.tracker_control = self.combo(form, "tracker", "analysis.tracker",
+                                          [("ukf", None), ("sort", None), ("bytetrack", None), ("fixed", "tracker_fixed")])
+        self.animals_control = self.spin(form, "animals", "analysis.animals_per_roi", 0, 1000, 0)
+        self.animals_control.setSpecialValueText(self.t("animals_unset"))
+        self.animals_by_roi = QLineEdit(", ".join(f"{k}={v}" for k, v in self.config.analysis.animals_by_roi.items()))
+        self.animals_by_roi.setPlaceholderText("r01_c02=5, r02_c03=2")
+        form.addRow(self.t("animals_by_roi"), self.animals_by_roi)
+        overlap = self.spin(form, "iou", "analysis.iou_threshold", .01, 1, 2)
         self.gating_control = self.spin(form, "gating", "analysis.gating_px", 1, 100000, 1)
-        self.spin(form, "max_age", "analysis.max_age", 1, 100000, 0)
-        self.spin(form, "min_hits", "analysis.min_hits", 1, 1000, 0)
+        motion_only = [overlap, self.spin(form, "max_age", "analysis.max_age", 1, 100000, 0),
+                       self.spin(form, "min_hits", "analysis.min_hits", 1, 1000, 0)]
         self.spin(form, "sequence_interval", "analysis.sequence_interval_s", .001, 1e9, 3)
         self.spin(form, "calibration", "analysis.pixel_size_um", 0, 1e6, 6)
         self.check(form, "annotated_video", "storage.annotated_video")
-        self.hint(layout, "gating_hint")
+        fixed_hint = self.hint(layout, "fixed_hint")
+        gating_hint = self.hint(layout, "gating_hint")
+        def show_tracker_options():
+            fixed = self.tracker_control.currentData() == "fixed"
+            for control in [self.animals_control, self.animals_by_roi]:
+                form.setRowVisible(control, fixed)
+            for control in motion_only:
+                form.setRowVisible(control, not fixed)
+            fixed_hint.setVisible(fixed)
+            gating_hint.setVisible(not fixed)
+        self.tracker_control.currentIndexChanged.connect(show_tracker_options)
+        show_tracker_options()
         self.hint(layout, "consensus_hint")
         layout.addWidget(self.button("import_sequence", self.choose_sequence))
         self.sequence_label = QLabel(str(self.input_root or "—"))
@@ -710,6 +727,13 @@ class MainWindow(QMainWindow):
         self.config.analysis.models = models
         if self.config.analysis.pixel_size_um == 0:
             self.config.analysis.pixel_size_um = None
+        animals = {}
+        for item in filter(None, (x.strip() for x in self.animals_by_roi.text().split(","))):
+            roi, _, number = (x.strip() for x in item.partition("="))
+            if not roi or not number.isdecimal():
+                raise ValueError(f"{self.t('animals_by_roi')}: {item!r}  (r01_c02=5, r02_c03=2)")
+            animals[roi] = int(number)
+        self.config.analysis.animals_by_roi = animals
         self.config.validate()
         return self.config
 
@@ -1144,6 +1168,8 @@ class MainWindow(QMainWindow):
             self.metrics["dropped"].setText(str(data["dropped"]))
             self.metrics["queue"].setText(f"{data['queue']} / {data['queue_capacity']}")
             return
+        if key == "fixed_number" and data["unknown_rois"]:
+            self.show_error(self.t("unknown_rois").format(names=", ".join(data["unknown_rois"]), streams=", ".join(data["streams"])))
         if key == "analysis_progress":
             self.progress.setValue(round(100*data["current"]/max(1, data["total"])))
         self.log.appendPlainText(key+"  "+json.dumps(data, ensure_ascii=False))

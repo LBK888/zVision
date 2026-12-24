@@ -21,7 +21,7 @@ from scipy.optimize import linear_sum_assignment
 from .config import AppConfig, AnalysisConfig, ModelConfig, geometry_override
 from .geometry import GeometryProcessor, transform_points
 from .storage import RunStore, VideoSink, atomic_json, export_excel, file_hash, read_image, write_image
-from .tracking import StreamTracker, iou
+from .tracking import iou, make_tracker, names_stream
 
 
 def match_detections(anchors: list[dict], others: list[dict], threshold: float) -> list[tuple[int, int]]:
@@ -418,6 +418,7 @@ class AnalysisJob:
         reader = None
         reader_path = None
         segment_hashes = {}
+        fixed_counts = {}
         count = 0
         error = None
         try:
@@ -540,7 +541,9 @@ class AnalysisJob:
                                 # Calibration applies to processed image pixels.
                                 d["area_um2"] = d["area_px2"]*cfg.analysis.pixel_size_um**2
                         if stream not in trackers:
-                            trackers[stream] = StreamTracker(cfg.analysis)
+                            trackers[stream] = make_tracker(cfg.analysis, stream)
+                            if cfg.analysis.tracker == "fixed":
+                                fixed_counts[stream] = trackers[stream].statistics
                         tracks = trackers[stream].update(ds, source.timestamp) if pipeline else []
                         # Save a lossless base for future overlay editing, without rerunning YOLO.
                         tile_path = Path("base")/stream/f"{source.sequence:010d}.png"
@@ -591,8 +594,14 @@ class AnalysisJob:
                     summaries[stream] = video.close()
                 except Exception as caught:
                     error = error or caught
-            store.finish("error" if error else ("cancelled" if self.stop_event.is_set() else "completed"),
-                         {"input_frames": count, "input_root": str(self.root), "videos": summaries, "error": str(error) if error else None})
+            summary = {"input_frames": count, "input_root": str(self.root), "videos": summaries, "error": str(error) if error else None}
+            if fixed_counts:
+                summary["fixed_number"] = fixed_counts
+                # A mistyped ROI name would otherwise silently use the default number.
+                summary["unknown_rois"] = [roi for roi in self.config.analysis.animals_by_roi
+                                           if not any(names_stream(roi, stream) for stream in fixed_counts)]
+                self.status("fixed_number", {"streams": fixed_counts, "unknown_rois": summary["unknown_rois"]})
+            store.finish("error" if error else ("cancelled" if self.stop_event.is_set() else "completed"), summary)
             export_excel(store.path)
         if error:
             raise error

@@ -106,7 +106,10 @@ class AnalysisConfig:
     consensus: str = "none"  # none, temporal, rotation
     consensus_iou: float = 0.3
     fusion_iou: float = 0.3
-    tracker: str = "ukf"
+    tracker: str = "ukf"  # ukf, sort, bytetrack, fixed
+    # Only for tracker "fixed". ROI names are "plate_r01_c02" or just "r01_c02".
+    animals_per_roi: int = 0
+    animals_by_roi: dict[str, int] = field(default_factory=dict)
     iou_threshold: float = 0.3
     max_age: int = 30
     min_hits: int = 3
@@ -252,7 +255,7 @@ class AppConfig:
             validate_geometry(geometry_override(self.geometry, override))
         a = self.analysis
         choice(a.consensus, ["none", "temporal", "rotation"], "consensus")
-        choice(a.tracker, ["ukf", "sort", "bytetrack"], "tracker")
+        choice(a.tracker, ["ukf", "sort", "bytetrack", "fixed"], "tracker")
         choice(a.input_images, ["processed", "raw"], "input_images")
         for name in ["consensus_iou", "fusion_iou", "iou_threshold", "area_weight", "high_threshold", "low_threshold"]:
             unit(getattr(a, name), name)
@@ -265,6 +268,11 @@ class AppConfig:
         for name in ["imgsz", "max_age", "min_hits", "trail_length", "line_width"]:
             if not isinstance(getattr(a, name), int):
                 raise ValueError(f"{name} must be an integer")
+        counts = [a.animals_per_roi, *a.animals_by_roi.values()]
+        if any(not isinstance(n, int) or n < 0 for n in counts):
+            raise ValueError("Animals per ROI must be whole numbers >= 0")
+        if a.tracker == "fixed" and not any(counts):
+            raise ValueError("Fixed-number tracking needs the number of animals per ROI / 固定隻數追蹤需要設定每個 ROI 的隻數")
         if len(a.timestamp_color) != 3 or any(not isinstance(v, int) or not 0 <= v <= 255 for v in a.timestamp_color):
             raise ValueError("timestamp_color must contain three BGR bytes")
         for pair, similarity in a.class_similarity.items():

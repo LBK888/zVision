@@ -37,7 +37,7 @@
       "ja"
     ],
     "capture": {
-      "path": "<self-test>/runs/20261224_115149_experiment_052c7148",
+      "path": "<self-test>/runs/20261224_213141_experiment_a68bb57d",
       "frames": 4
     },
     "avi": {
@@ -166,10 +166,17 @@
         }
       ]
     },
+    "fixed_number_tracking": {
+      "animals": 4,
+      "frames": 3,
+      "frames_with_fewer": 0,
+      "frames_with_more": 3,
+      "ids": 4
+    },
     "somtrack": {
       "revision": "453c5e6ac93030892373d9294dac28dfff8331a4",
-      "spots": 18,
-      "tracks": 6,
+      "spots": 12,
+      "tracks": 4,
       "keypoints": 153,
       "vertices": 11154
     }
@@ -178,9 +185,9 @@
   "validation_date": "2026-12-24",
   "physical_camera_validation": false,
   "artifact": {
-    "name": "UVC-Lab-0.2.1-Windows-x64.exe",
-    "size_bytes": 477690553,
-    "sha256": "79e26dcb836c34ae3953bc73e64d3f7b5de7c1abf815efd562bcfa6a8d6aeafe"
+    "name": "UVC-Lab-0.3.0-Windows-x64.exe",
+    "size_bytes": 477700456,
+    "sha256": "e1d832ea6c241ab7ded2cd80bafe18a5d7d5838a50b5707e59cf3e38672beb6f"
   },
   "packages": {
     "PyInstaller": "6.22.3",

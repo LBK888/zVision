@@ -7,4 +7,6 @@ Use the local MCP tools or the matching `python -m uvc_lab.agent` commands. Reso
 
 For video-only capture, set `storage.video=true`, `raw=false`, `processed=false`. Choose MP4 for compact recording or MKV for lossless FFV1. Pass the complete capture run directory to `analyze PROFILE SOURCE` to preserve acquisition timestamps and ROI masks. Set custom pose labels in model order using `analysis.models[].keypoint_labels`.
 
+When the number of animals in each ROI is known, set `analysis.tracker="fixed"` with `animals_per_roi`, and `animals_by_roi` such as `{"r01_c02": 5}` for wells that differ. After the run, read `summary.fixed_number` and `summary.unknown_rois` in `manifest.json`; frequent `frames_with_more` suggests the number is too low. IDs can still swap after animals touch.
+
 Use `export SOURCE` to regenerate a workbook from stored measurements. Read Spots for SOMTrack, Keypoints for named pose coordinates, and Segments for ordered contour vertices. Group geometry by stream, sequence, object and model. Distinguish missing observations from coordinates equal to zero.

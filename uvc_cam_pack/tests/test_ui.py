@@ -61,6 +61,38 @@ def test_tracking_distance_limit_is_adjustable_and_reaches_the_tracker(app, tmp_
     window.close()
 
 
+def test_fixed_number_tracking_is_set_in_the_interface(app, tmp_path):
+    from uvc_lab.tracking import make_tracker
+    window = MainWindow()
+    assert window.tracker_control.currentData() == "ukf"
+    window.show()
+    window.nav.setCurrentRow(3)
+    assert not window.animals_control.isVisible() and not window.animals_by_roi.isVisible()
+    window.tracker_control.setCurrentIndex(window.tracker_control.findData("fixed"))
+    assert window.animals_control.isVisible() and window.animals_by_roi.isVisible() and window.gating_control.isVisible()
+    with pytest.raises(ValueError, match="number of animals"):
+        window.collect()
+    window.animals_control.setValue(3)
+    window.animals_by_roi.setText("r01_c02=5 , r02_c03 = 0,")
+    window.collect().save(tmp_path/"settings.json")
+    for text in ["r01_c02", "r01_c02=x", "=3", "r01_c02=-1"]:
+        window.animals_by_roi.setText(text)
+        with pytest.raises(ValueError, match="r01_c02=5"):
+            window.collect()
+    window.close()
+    window = MainWindow(AppConfig.load(tmp_path/"settings.json"))
+    window.language.setCurrentIndex(1)  # rebuilding the pages must not reset it
+    analysis = window.collect().analysis
+    assert (analysis.tracker, analysis.animals_per_roi, analysis.animals_by_roi) == ("fixed", 3, {"r01_c02": 5, "r02_c03": 0})
+    assert make_tracker(analysis, "camera/plate_r01_c02").animals == 5
+    errors = []
+    window.show_error = errors.append
+    window.on_event(("fixed_number", {"streams": {"camera/plate": {}}, "unknown_rois": []}))
+    window.on_event(("fixed_number", {"streams": {"camera/plate": {}}, "unknown_rois": ["r01_c02"]}))
+    assert len(errors) == 1 and "r01_c02" in errors[0]
+    window.close()
+
+
 def test_translations_cover_all_product_strings():
     for key, variants in TEXT.items():
         assert len(variants) == 3

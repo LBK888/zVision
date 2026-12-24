@@ -232,6 +232,27 @@ def test_sequence_analysis_exports_fused_data_and_reuses_cache(tmp_path):
         assert len(list(output.rglob("*.mp4"))) == 2
 
 
+def test_fixed_number_per_well_is_applied_and_reported(tmp_path):
+    c = configuration(tmp_path)
+    c.geometry.rois = [ROI(rows=1, cols=2)]
+    c.storage.annotated_video = False
+    c.analysis.tracker, c.analysis.animals_per_roi = "fixed", 1
+    c.analysis.animals_by_roi = {"r01_c02": 0, "r09_c09": 4}
+    for index in range(3):
+        write_image(tmp_path/"input"/f"frame{index}.png", np.zeros((60, 160, 3), np.uint8))
+    events = []
+    root = AnalysisJob(c, tmp_path/"input", lambda *event: events.append(event), pipeline_factory=FakePipeline).run()
+    with sqlite3.connect(root/"records.sqlite") as db:
+        found = {}
+        for stream, tracks in db.execute("SELECT stream,tracks FROM frames"):
+            found.setdefault(stream[-7:], []).append([t["id"] for t in json.loads(tracks)])
+    assert found == {"r01_c01": [[1]]*3, "r01_c02": [[]]*3}
+    summary = json.loads((root/"manifest.json").read_text(encoding="utf-8"))["summary"]
+    assert {k[-7:]: v["frames_with_more"] for k, v in summary["fixed_number"].items()} == {"r01_c01": 0, "r01_c02": 3}
+    assert summary["unknown_rois"] == ["r09_c09"]
+    assert events[-1][0] == "fixed_number"
+
+
 def test_raw_only_capture_replays_recorded_roi_geometry(tmp_path):
     c = configuration(tmp_path)
     c.storage.processed = False
