@@ -37,7 +37,7 @@
       "ja"
     ],
     "capture": {
-      "path": "<self-test>/runs/20261201_033709_experiment_50090c94",
+      "path": "<self-test>/runs/20261224_115149_experiment_052c7148",
       "frames": 4
     },
     "avi": {
@@ -175,12 +175,12 @@
     }
   },
   "frozen": true,
-  "validation_date": "2026-12-01",
+  "validation_date": "2026-12-24",
   "physical_camera_validation": false,
   "artifact": {
-    "name": "UVC-Lab-0.2.0-Windows-x64.exe",
-    "size_bytes": 475970958,
-    "sha256": "a3bdc02c299c803a12f4f920da190bc13281735e54223990e65830cfc9a7daba"
+    "name": "UVC-Lab-0.2.1-Windows-x64.exe",
+    "size_bytes": 477690553,
+    "sha256": "79e26dcb836c34ae3953bc73e64d3f7b5de7c1abf815efd562bcfa6a8d6aeafe"
   },
   "packages": {
     "PyInstaller": "6.22.3",

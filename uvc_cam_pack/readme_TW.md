@@ -14,7 +14,7 @@
 
 ## 直接啟動
 
-Windows 使用者可從 [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.0) 下載 **`UVC-Lab-0.2.0-Windows-x64.exe`**，直接執行，不需另外安裝 Python 或 FFmpeg。單檔 CPU 版內含預設 YOLO26 segmentation／pose 權重；自訓模型可在介面選取。需要 CUDA 時請使用原始碼與對應的 CUDA PyTorch。
+Windows 使用者可從 [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.1) 下載 **`UVC-Lab-0.2.1-Windows-x64.exe`**，直接執行，不需另外安裝 Python 或 FFmpeg。單檔 CPU 版內含預設 YOLO26 segmentation／pose 權重；自訓模型可在介面選取。需要 CUDA 時請使用原始碼與對應的 CUDA PyTorch。
 
 EXE 啟動時會解壓執行環境到暫存目錄，請保留足夠暫存空間並等待啟動。快取、日誌與預設相對輸出目錄位於 `%LOCALAPPDATA%\UVC Lab`；實驗影像可另選硬碟。此版本未做程式碼簽章，可對照 Release 的 SHA-256 檢查下載完整性。
 
@@ -80,6 +80,8 @@ EXE 啟動時會解壓執行環境到暫存目錄，請保留足夠暫存空間�
 ```
 
 將這個片段放在完整設定的 `analysis` 內。進階 JSON 保留其餘欄位，包含 `fusion_iou`、`consensus_iou`、`class_similarity`（例如 `{"larva|pupa": 0.5}`）、ByteTrack high／low threshold、軌跡長度、顏色與相機原生 AE 數值。官方 pose 預訓練模型針對 person，其他物種需要相應的自訓模型。
+
+`gating_px` 是軌跡與偵測框可以配對的最大距離，單位為分析影像的像素。0.2.1 起預設為 100（原為 1000），且與預測框完全不重疊的框不會配對。請依動物大小與影像比例，在**「YOLO 與追蹤」→「追蹤距離限制（像素）」**調整；先前存下的設定檔會保留自己的數值。
 
 ## 外部 ESP32／Pi／PC
 

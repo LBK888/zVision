@@ -103,6 +103,8 @@ TEXT = {
     "rotation": ("原圖／順時針／逆時針 90° · 2/3", "Original / CW / CCW 90° · 2/3", "元画像／右回り／左回り 90° · 2/3"),
     "consensus_hint": ("投票以同類別、同位置物體配對。時間模式需要後一張，首尾不複製補幀；只有鄰幀支持時標為推定，不填入本張面積與姿態。旋轉可能增加漏判，請以實驗資料驗證。", "Votes match class and object position. Temporal mode waits for the next image; boundaries are not duplicated. Neighbor-only positives carry no measured center area or pose. Rotation can increase false negatives; validate on your data.", "クラスと位置を照合します。時間モードは次画像を待ち、端は複製しません。隣接画像のみの陽性には現在画像の面積・姿勢を付けません。回転は見逃しを増やす場合があるため、実験データで検証してください。"),
     "iou": ("追蹤 IoU 閾值", "Tracking IoU threshold", "追跡 IoU 閾値"),
+    "gating": ("追蹤距離限制（像素）", "Tracking distance limit (px)", "追跡距離の上限（px）"),
+    "gating_hint": ("距離限制是相鄰兩次觀測間，預測位置與偵測框中心可以相差的最大像素數，以分析影像計算。請依生物大小與移動速度調整：約 1.5 倍體長是合理的起點；體型大、移動快或拍攝間隔長時請加大。完全不重疊的框一律不配對。", "The distance limit is the largest gap, in analyzed-image pixels, between a track's predicted centre and the detection it is linked to. Adjust it to the size and speed of your organism: about 1.5 body lengths is a reasonable start; increase it for large or fast animals or long intervals. Boxes that do not overlap are never linked.", "距離の上限は、予測位置と検出枠の中心の最大距離です（解析画像の画素数）。生物の大きさと速度に合わせて調整してください。体長の約 1.5 倍が目安で、大型・高速の生物や撮影間隔が長い場合は大きくします。重ならない枠は対応付けません。"),
     "vote_iou": ("投票配對 IoU", "Consensus matching IoU", "投票照合 IoU"),
     "tracker": ("追蹤演算法", "Tracker", "追跡アルゴリズム"),
     "max_age": ("遺失保留張數", "Maximum missed frames", "未検出の保持フレーム数"),

@@ -111,7 +111,7 @@ class AnalysisConfig:
     max_age: int = 30
     min_hits: int = 3
     trail_length: int = 60
-    gating_px: float = 1000.0
+    gating_px: float = 100.0
     area_weight: float = 0.2
     high_threshold: float = 0.5
     low_threshold: float = 0.1

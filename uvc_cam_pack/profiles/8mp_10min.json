@@ -96,7 +96,7 @@
     "max_age": 30,
     "min_hits": 3,
     "trail_length": 60,
-    "gating_px": 1000.0,
+    "gating_px": 100.0,
     "area_weight": 0.2,
     "high_threshold": 0.5,
     "low_threshold": 0.1,

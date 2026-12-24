@@ -6,7 +6,8 @@
 The source README describes the project as MIT licensed; this fetched revision
 does not contain a root LICENSE file. Original authorship is retained here.
 Local changes correct UKF sigma-point orientation, use real `dt` in SORT /
-ByteTrack, remove eager Ultralytics imports, and defer an optional pandas import.
+ByteTrack, remove eager Ultralytics imports, defer an optional pandas import, and
+never link boxes that do not overlap (default distance limit 100 px, was 1000).
 The wrapper adds stream isolation, bounded history, pre-assignment gating and
 semantic class mapping. This is the upstream lightweight implementation, not a
 claim of conformance to the official ByteTrack reference implementation.

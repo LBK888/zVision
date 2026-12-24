@@ -159,7 +159,7 @@ class YOLOTracker:
         max_trail_len: int = 30,  # 新增: 獨立的軌跡長度參數
         min_hits: int = 3,
         iou_threshold: float = 0.3,
-        gating_threshold: float = 1000.0, # 新增: Gating 閾值 (像素距離)
+        gating_threshold: float = 100.0, # 新增: Gating 閾值 (像素距離)
         use_area_similarity: bool = True,
         area_weight: float = 0.2,
         appearance_weight: float = 0.0,
@@ -267,6 +267,9 @@ class YOLOTracker:
         
         iou_matrix = inter_area / (union_area + 1e-6)
         
+        # 完全不重疊的框不可配對；否則 IOU 閾值低於 area_weight 時，只靠面積相近就會配到遠處的物體
+        gating_mask |= inter_area <= 0
+        
         # 初始 Score 為 IOU
         score_matrix = iou_matrix.copy()
         
@@ -326,7 +329,7 @@ class YOLOTracker:
         # --- 轉換為 Cost ---
         cost_matrix = 1.0 - score_matrix
         
-        # 應用 Gating (將距離過遠的 Cost 設為無限大)
+        # 應用 Gating (將距離過遠或不重疊的 Cost 設為無限大)
         cost_matrix[gating_mask] = 10000.0
         
         # 將類別完全不匹配 (weight=0 -> score=0 -> cost=1) 或 gating 失敗的設為不可選

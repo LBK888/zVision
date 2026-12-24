@@ -80,6 +80,21 @@ def test_tracker_timestamp_units_and_isolation(algorithm):
         a.update([], 20)
 
 
+@pytest.mark.parametrize("algorithm", ["ukf", "sort", "bytetrack"])
+@pytest.mark.parametrize("box, moved, same", [
+    ((0, 0, 60, 40), (59, 0, 119, 40), True),      # touching by one pixel column is still overlap
+    ((0, 0, 60, 40), (61, 0, 121, 40), False),     # identical size alone must not link two objects
+    ((0, 0, 400, 400), (90, 0, 490, 400), True),   # overlapping and within the 100 px limit
+    ((0, 0, 400, 400), (110, 0, 510, 400), False),  # overlapping but the centre moved over 100 px
+])
+def test_only_near_overlapping_boxes_are_linked(algorithm, box, moved, same):
+    cfg = AppConfig().analysis
+    cfg.tracker, cfg.min_hits, cfg.iou_threshold = algorithm, 1, .1
+    tracker = StreamTracker(cfg)
+    first = tracker.update([det(box)], 0)[0]["id"]
+    assert (tracker.update([det(moved)], 1)[0]["id"] == first) is same
+
+
 def test_missing_observation_not_counted_as_detection():
     cfg = AppConfig().analysis
     cfg.min_hits = 1

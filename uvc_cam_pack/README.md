@@ -12,7 +12,7 @@
 
 ## Windows: download and run
 
-Download **`UVC-Lab-0.2.0-Windows-x64.exe`** from the [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.0). Run it directly; Python and a separate FFmpeg installation are not required.
+Download **`UVC-Lab-0.2.1-Windows-x64.exe`** from the [GitHub Release](https://github.com/LBK888/zVision/releases/tag/uvc-lab-v0.2.1). Run it directly; Python and a separate FFmpeg installation are not required.
 
 The Windows x64 CPU build includes PyQt6, PyTorch, Ultralytics, FFmpeg, and default **YOLO26 segmentation and pose** weights. Custom models can be selected in the interface. For CUDA, run the source with the appropriate CUDA-enabled PyTorch installation.
 
@@ -37,7 +37,7 @@ Try the interface without hardware:
 .\.venv\Scripts\python.exe -m uvc_lab --demo
 ```
 
-For the EXE, run `UVC-Lab-0.2.0-Windows-x64.exe --demo` or choose **Use simulated cameras**. Simulation is labeled and is never presented as a physical camera measurement.
+For the EXE, run `UVC-Lab-0.2.1-Windows-x64.exe --demo` or choose **Use simulated cameras**. Simulation is labeled and is never presented as a physical camera measurement.
 
 ## Workflow
 
@@ -89,6 +89,8 @@ Configure custom segmentation and pose models inside the full settings' `analysi
 Models process the same ROI in order. Semantic class and IoU matching associate their attributes with the same object. This is attribute fusion, not a segmentation-crop-to-pose cascade. Class mappings prevent unrelated model-local class IDs from being mixed. Official person-pose weights do not replace species-specific animal models.
 
 Advanced JSON exposes fusion/consensus IoU, `class_similarity` such as `{"larva|pupa": 0.5}`, ByteTrack thresholds, trail length, overlay styling, and backend-specific exposure values. Unknown fields and invalid settings are rejected.
+
+`gating_px` limits how far, in analyzed-image pixels, a track may be from the detection it is linked to. The default is 100 since 0.2.1 (previously 1000), and boxes that do not overlap the predicted box are never linked. Adjust it to animal size and image scale under **YOLO & tracking → Tracking distance limit (px)**. Settings files saved earlier keep their own value.
 
 ## ESP32, Raspberry Pi, or external PC
 

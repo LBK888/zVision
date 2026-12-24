@@ -46,6 +46,21 @@ def test_roi_editor_and_model_list_are_used_by_runtime(app):
     window.close()
 
 
+def test_tracking_distance_limit_is_adjustable_and_reaches_the_tracker(app, tmp_path):
+    from uvc_lab.tracking import StreamTracker
+    window = MainWindow()
+    assert window.gating_control.value() == 100
+    window.gating_control.setValue(250)
+    window.collect().save(tmp_path/"settings.json")
+    window.close()
+    window = MainWindow(AppConfig.load(tmp_path/"settings.json"))
+    assert window.gating_control.value() == 250
+    window.language.setCurrentIndex(1)  # rebuilding the pages must not reset it
+    assert window.gating_control.value() == 250
+    assert StreamTracker(window.collect().analysis).tracker.gating_threshold == 250
+    window.close()
+
+
 def test_translations_cover_all_product_strings():
     for key, variants in TEXT.items():
         assert len(variants) == 3
