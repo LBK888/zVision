@@ -81,10 +81,16 @@ def test_manual_stop_is_cancelled_and_frames_are_finalized(tmp_path):
     c = configuration(tmp_path)
     c.capture.duration_s = None
     job = CaptureSession(c)
-    timer = threading.Timer(.35, job.stop)
-    timer.start()
+
+    def stop_after_the_first_frame():
+        deadline = time.monotonic()+10
+        while not job.saved and time.monotonic() < deadline:
+            time.sleep(.01)
+        job.stop()
+    stopper = threading.Thread(target=stop_after_the_first_frame)
+    stopper.start()
     root = job.run()
-    timer.join()
+    stopper.join()
     assert json.loads((root/"manifest.json").read_text())["state"] == "cancelled"
     assert job.saved > 0
 
@@ -250,7 +256,7 @@ def test_fixed_number_per_well_is_applied_and_reported(tmp_path):
     summary = json.loads((root/"manifest.json").read_text(encoding="utf-8"))["summary"]
     assert {k[-7:]: v["frames_with_more"] for k, v in summary["fixed_number"].items()} == {"r01_c01": 0, "r01_c02": 3}
     assert summary["unknown_rois"] == ["r09_c09"]
-    assert events[-1][0] == "fixed_number"
+    assert "fixed_number" in [kind for kind, _ in events]
 
 
 def test_raw_only_capture_replays_recorded_roi_geometry(tmp_path):

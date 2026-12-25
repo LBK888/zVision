@@ -3,11 +3,13 @@ from pathlib import Path
 import importlib.metadata as metadata
 import json
 import os
+import re
 import shutil
 import subprocess
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = re.search(r'__version__ = "(.+)"', (ROOT/"uvc_lab"/"__init__.py").read_text(encoding="utf-8"))[1]
 dest = ROOT/".cache"/"build-assets"/"licenses"
 dest.mkdir(parents=True, exist_ok=True)
 names = ["ultralytics", "torch", "torchvision", "PyQt6", "PyQt6-Qt6", "opencv-python", "numpy", "scipy",
@@ -41,7 +43,7 @@ if license_path.is_file():
     shutil.copy2(license_path, dest/"FFmpeg-LICENSE.txt")
 (dest/"component-versions.json").write_text(json.dumps(provenance, ensure_ascii=False, indent=2), encoding="utf-8")
 shutil.copy2(ROOT/"THIRD_PARTY.md", dest/"THIRD_PARTY.md")
-output = ROOT/"dist"/"zVision-Lab-0.4.0-third-party-notices.zip"
+output = ROOT/"dist"/f"zVision-Lab-{VERSION}-third-party-notices.zip"
 output.parent.mkdir(exist_ok=True)
 with ZipFile(output, "w", ZIP_DEFLATED) as bundle:
     for path in dest.rglob("*"):

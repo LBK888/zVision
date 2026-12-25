@@ -1,5 +1,6 @@
 # Build with: python -m PyInstaller --noconfirm packaging/windows.spec
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ os.environ['PATH'] = os.pathsep.join(str(p) for p in [
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 root = Path(SPECPATH).parent
+version = re.search(r'__version__ = "(.+)"', (root / 'uvc_lab' / '__init__.py').read_text(encoding='utf-8'))[1]
 assets = Path(os.environ.get('UVC_BUILD_ASSETS', str(root / '.cache' / 'build-assets')))
 ffmpeg = Path(os.environ.get('UVC_FFMPEG', str(assets / 'ffmpeg.exe')))
 models = Path(os.environ.get('UVC_MODEL_DIR', str(root / '.cache' / 'models')))
@@ -36,8 +38,9 @@ if (assets / 'licenses').is_dir():
     datas += [(str(assets / 'licenses'), 'licenses')]
 
 hidden = collect_submodules('ultralytics.nn')
-hidden += ['ultralytics.models.yolo', 'ultralytics.models.yolo.segment', 'ultralytics.models.yolo.pose',
-           'scipy.special._ufuncs_cxx', 'cv2_enumerate_cameras.windows_backend']
+# Models that were fine-tuned in step 08 can be of any of these kinds.
+hidden += collect_submodules('ultralytics.models.yolo') + collect_submodules('ultralytics.models.rtdetr')
+hidden += ['scipy.special._ufuncs_cxx', 'cv2_enumerate_cameras.windows_backend']
 a = Analysis(
     [str(root / 'packaging' / 'entrypoint.py')],
     pathex=[str(root)],
@@ -52,6 +55,6 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, a.binaries, a.datas, [],
-          name='zVision-Lab-0.4.0-Windows-x64', debug=False, bootloader_ignore_signals=False,
+          name=f'zVision-Lab-{version}-Windows-x64', debug=False, bootloader_ignore_signals=False,
           strip=False, upx=False, console=False, disable_windowed_traceback=False,
           runtime_tmpdir=None)

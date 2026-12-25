@@ -1,13 +1,26 @@
 """Resource and subprocess paths shared by source and one-file distributions."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import asdict
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
+
+
+@contextmanager
+def database(path: Path | str, **options):
+    """Commits and closes. A file that stays open keeps its folder from being moved or deleted."""
+    db = sqlite3.connect(path, **options)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 def frozen() -> bool:

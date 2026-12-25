@@ -12,6 +12,9 @@ The wrapper adds stream isolation, bounded history, pre-assignment gating and
 semantic class mapping. This is the upstream lightweight implementation, not a
 claim of conformance to the official ByteTrack reference implementation.
 
+`uvc_lab/vendor/fishtrack.py` is the algorithm of FishTrack 1.0.0 ("single fish
+tracker"), written in the same laboratory. Only its messages were translated.
+
 TrackBox source reviewed: LBK888/TrackBox,
 `TrackBox_recodring`, commit `f5fbf652e63349fd2edeb9331293fe0bb72773f4`.
 Its acquisition logic was reimplemented, rather than copied into the runtime.

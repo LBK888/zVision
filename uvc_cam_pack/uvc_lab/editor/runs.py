@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import hybrid
+from ..runtime import database
 from ..sources import RunImages
 from .model import HUMAN, INTERP, TRACKER, Box, TrackDoc
 from .qc import Issue
@@ -21,12 +22,14 @@ from .video import FrameReader, to_qimage
 # Added by an earlier correction; replaced as a whole by the next one.
 ADDED = {"human": HUMAN, "interpolated": INTERP}
 NAMES = {"idtracker": "idtracker.ai", "ukf": "UKF", "sort": "SORT", "bytetrack": "ByteTrack"}
-FIXED = {"zh_TW": "固定隻數", "en": "Fixed number", "ja": "固定個体数"}
+TRANSLATED = {"fixed": {"zh_TW": "固定隻數", "en": "Fixed number", "ja": "固定個体数"},
+              "single": {"zh_TW": "單物體(無AI)", "en": "Single object (no AI)", "ja": "単一物体（AI 不使用）"}}
 
 
 def engine_name(key: str) -> str:
     from . import text
-    return NAMES.get(key) or (FIXED.get(text.language, FIXED["en"]) if key == "fixed" else key)
+    known = TRANSLATED.get(key, {})
+    return NAMES.get(key) or known.get(text.language) or known.get("en", key)
 
 
 class RunReader(FrameReader):
@@ -103,7 +106,7 @@ class RunTracks:
 
 
 def streams(run: Path) -> list[str]:
-    with sqlite3.connect(run/"records.sqlite") as db:
+    with database(run/"records.sqlite") as db:
         return [r[0] for r in db.execute("SELECT stream FROM frames WHERE detections != '[]' GROUP BY stream ORDER BY stream")]
 
 
@@ -118,7 +121,7 @@ def differences(run: Path) -> dict[str, int]:
 
 
 def load(run: Path, stream: str) -> tuple[RunTracks, RunReader]:
-    with sqlite3.connect(run/"records.sqlite") as db:
+    with database(run/"records.sqlite") as db:
         frames = db.execute("SELECT id,sequence,timestamp,raw_path,processed_path,json_extract(metadata,'$.video_path'),"
                             "json_extract(metadata,'$.video_frame'),json_extract(metadata,'$.tile_size') FROM frames WHERE stream=? "
                             "ORDER BY timestamp,id", (stream,)).fetchall()

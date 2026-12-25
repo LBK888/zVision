@@ -167,6 +167,37 @@ def _links(ends, n_frames, bl, max_frames, max_bl) -> list[Issue]:
     return out
 
 
+def by_problem(tids: list[int], issues: list[Issue]) -> tuple[list[list[int]], list[int], list[int]]:
+    """
+    (groups that share problems, tracks with problems of their own only, tracks without any).
+
+    The two tracks of a problem become neighbours, the most important problem first. A track has room for two
+    neighbours; one that finds no room next to its partner joins the end of that group.
+    """
+    group = {t: [t] for t in tids}
+    shared = sorted((i for i in issues if i.tid in group and i.other in group and i.tid != i.other),
+                    key=lambda i: (KINDS.index(i.kind), i.frame, i.tid))
+    for i in shared:
+        a, b = group[i.tid], group[i.other]
+        if a is not b and i.tid in (a[0], a[-1]) and i.other in (b[0], b[-1]):
+            if a[-1] != i.tid:
+                a.reverse()
+            if b[0] != i.other:
+                b.reverse()
+            a += b
+            group.update(dict.fromkeys(b, a))
+    for i in shared:
+        for one, partner in ((i.tid, i.other), (i.other, i.tid)):
+            g = group[partner]
+            if len(group[one]) == 1 and len(g) > 1:
+                g.insert(0 if 2 * g.index(partner) < len(g) - 1 else len(g), one)
+                group[one] = g
+    groups = list({id(g): g for g in group.values() if len(g) > 1}.values())
+    named = {i.tid for i in issues}
+    alone = [t for t in tids if len(group[t]) == 1]
+    return groups, [t for t in alone if t in named], [t for t in alone if t not in named]
+
+
 def apply(doc: TrackDoc, issue: Issue) -> None:
     """Run the suggested fix."""
     t, f = issue.tid, issue.frame

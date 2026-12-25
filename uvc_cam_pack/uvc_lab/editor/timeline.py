@@ -8,11 +8,14 @@ from PyQt6.QtWidgets import QAbstractScrollArea
 
 from .canvas import ACCENT, ALERT, BG, DIM, INK, track_color
 from .model import HUMAN, INTERP, TrackDoc
-from .qc import Issue, assign_arena
+from .qc import KINDS, Issue, assign_arena, by_problem
 from .text import say
 
 GUTTER, RULER, LANE = 92, 34, 18
 OK = "#4cc38a"
+ORDERS = ("id", "problems", "start", "end")
+# (lane, name) of the selected tracks. The names are inverted; dark edges keep every track color visible on the lane.
+MARKED = {"A": ("#4f8088", "#ffffff"), "B": ("#3a636a", "#c3d6d1")}
 
 
 class Timeline(QAbstractScrollArea):
@@ -31,7 +34,9 @@ class Timeline(QAbstractScrollArea):
         self.sel = self.partner = -1
         self.range: tuple[int, int] | None = None
         self.ppf = 0.0                              # pixels per frame; 0 = fit to width
+        self.order = ORDERS[0]
         self.rows: list[tuple[int, str]] = []       # (id, arena name)
+        self.starts: set[int] = set()               # ids where another group of problems begins
         self.marks: dict[int, list[Issue]] = {}
         self._runs: dict[int, tuple] = {}
         self._scrub = False
@@ -39,17 +44,46 @@ class Timeline(QAbstractScrollArea):
     # ---------------------------------------------------------------- layout
 
     def rebuild(self, issues: list[Issue]) -> None:
-        """Call after the tracks or issues changed."""
+        """Call after the tracks, the issues or the order changed."""
         self.marks = {}
         for i in issues:
             self.marks.setdefault(i.tid, []).append(i)
-        rows = []
+        arena, span = {}, {}
         for t in self.doc.tracks:
             fr, c = self.doc.centers(t)
             k = np.bincount(assign_arena(c, self.doc.arenas) + 1).argmax() - 1 if self.doc.arenas else -1
-            rows.append((k if k >= 0 else 999, int(fr[0]), t))
-        self.rows = [(t, (self.doc.arenas[k].name if k != 999 else "")) for k, _, t in sorted(rows)]
+            arena[t], span[t] = int(k) if k >= 0 else 999, (int(fr[0]), int(fr[-1]))
+        before = self._row_of(self.sel)
+        self.starts = set()
+        if self.order == "problems":
+            ids = self._by_problem(issues, arena, span)
+        else:       # tracks of different arenas have nothing to do with each other
+            when = {"id": lambda t: 0, "start": lambda t: span[t][0], "end": lambda t: span[t][1]}[self.order]
+            ids = sorted(arena, key=lambda t: (arena[t], when(t), t))
+        self.rows = [(t, self.doc.arenas[arena[t]].name if arena[t] != 999 else "") for t in ids]
         self._layout()
+        now, bar = self._row_of(self.sel), self.verticalScrollBar()
+        if min(before, now) >= 0 and bar.value() - LANE < before * LANE < bar.value() + self.viewport().height() - RULER:
+            bar.setValue(bar.value() + (now - before) * LANE)       # the selected track stays where the user sees it
+
+    def _by_problem(self, issues, arena, span) -> list[int]:
+        groups, alone, clean = by_problem(sorted(arena), issues)
+        worst = {}
+        for i in issues:
+            for t in (i.tid, i.other):
+                worst[t] = min(worst.get(t, len(KINDS)), KINDS.index(i.kind))
+        for g in groups:
+            if span[g[-1]] < span[g[0]]:
+                g.reverse()
+        groups.sort(key=lambda g: (arena[g[0]], min(worst[t] for t in g), span[g[0]], g[0]))
+        alone.sort(key=lambda t: (arena[t], worst[t], t))
+        clean.sort(key=lambda t: (arena[t], t))
+        parts = [g for g in (*groups, alone, clean) if g]
+        self.starts = {g[0] for g in parts[1:]}
+        return [t for g in parts for t in g]
+
+    def _row_of(self, tid: int) -> int:
+        return next((k for k, (t, _) in enumerate(self.rows) if t == tid), -1)
 
     def _runs_of(self, tid: int) -> list[tuple[int, int, int]]:
         """(start, end, source) stretches with no missing frame and a single source."""
@@ -97,12 +131,15 @@ class Timeline(QAbstractScrollArea):
             self.horizontalScrollBar().setValue(int(f * self._scale() - (self.viewport().width() - GUTTER) / 3))
         self.viewport().update()
 
-    def reveal(self, tid: int) -> None:
-        for k, (t, _) in enumerate(self.rows):
-            if t == tid:
-                y, v, h = k * LANE, self.verticalScrollBar().value(), self.viewport().height() - RULER
-                if not v <= y <= v + h - LANE:
-                    self.verticalScrollBar().setValue(int(y - h / 2))
+    def reveal(self, tid: int, other: int = -1) -> None:
+        """Scroll to a track, and to its partner as well if there is room for both."""
+        k, j = self._row_of(tid), self._row_of(other)
+        if k < 0:
+            return
+        bar, h = self.verticalScrollBar(), self.viewport().height() - RULER
+        first, last = (min(k, j), max(k, j)) if j >= 0 and (abs(k - j) + 1) * LANE <= h else (k, k)
+        if not (bar.value() <= first * LANE and (last + 1) * LANE <= bar.value() + h):
+            bar.setValue(int(((first + last + 1) * LANE - h) / 2))
 
     # ----------------------------------------------------------------- paint
 
@@ -123,30 +160,34 @@ class Timeline(QAbstractScrollArea):
             if y + LANE < RULER or y > H:
                 group = arena
                 continue
-            if tid in (self.sel, self.partner):
-                p.fillRect(QRectF(0, y, W, LANE), QColor("#2b4a4d" if tid == self.sel else "#21393d"))
+            tag = "A" if tid == self.sel else "B" if tid == self.partner else ""
+            lane, name = MARKED.get(tag, (BG, BG))
+            if tag:
+                p.fillRect(QRectF(0, y, W, LANE), QColor(lane))
             if arena != group:
-                p.setPen(QColor("#345751"))
-                p.drawLine(0, int(y), W, int(y))
-                p.setPen(QColor(DIM))
+                p.setPen(QColor(INK if tag else DIM))
                 p.drawText(QPointF(6, y + 13), arena)
-                group = arena
-            self._lane(p, tid, y, W)
-            p.fillRect(QRectF(34, y, GUTTER - 36, LANE), QColor("#2b4a4d" if tid == self.sel else BG))
-            tag = "A " if tid == self.sel else "B " if tid == self.partner else ""
-            p.setPen(track_color(tid))
+            self._lane(p, tid, y, W, bool(tag))
+            p.fillRect(QRectF(34, y, GUTTER - 36, LANE), QColor(name))      # also ends a long arena name
+            p.setPen(QColor(BG) if tag else track_color(tid))
             p.drawText(QRectF(34, y, GUTTER - 42, LANE), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                       f"{tag}{tid}")
+                       f"{tag} {tid}".strip())
+            if arena != group or tid in self.starts:
+                p.setPen(QColor("#4d7a72"))
+                p.drawLine(0, int(y), W, int(y))
+            group = arena
         p.setClipping(False)
         self._ruler(p, W, H)
 
-    def _lane(self, p, tid, y, W) -> None:
+    def _lane(self, p, tid, y, W, marked) -> None:
         col = track_color(tid)
         for a, b, src in self._runs_of(tid):
             x1, x2 = self.x(a), self.x(b + 1)
             if x2 < GUTTER or x1 > W:
                 continue
             r = QRectF(max(x1, GUTTER), y + 5, max(1.0, x2 - max(x1, GUTTER)), LANE - 10)
+            if marked:
+                p.fillRect(r.adjusted(-1, -1, 1, 1), QColor(BG))
             c = QColor(col)
             if src == INTERP:
                 c.setAlpha(110)
@@ -156,7 +197,7 @@ class Timeline(QAbstractScrollArea):
         for i in self.marks.get(tid, ()):
             x = self.x(i.frame)
             if i.kind != "GAP" and GUTTER <= x <= W:
-                p.setPen(Qt.PenStyle.NoPen)
+                p.setPen(QColor(BG))                # separates the mark from a track of similar color
                 p.setBrush(QColor(ALERT if i.kind in ("DISAGREE", "ARENA_JUMP", "JUMP") else ACCENT))
                 p.drawPolygon(QPolygonF([QPointF(x - 3.5, y + 1), QPointF(x + 3.5, y + 1), QPointF(x, y + 7)]))
 

@@ -14,7 +14,6 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import threading
 import urllib.request
 import zipfile
@@ -63,6 +62,17 @@ def idtracker_command() -> list[str] | None:
 def package_source() -> Path:
     """Folder to put on PYTHONPATH so the engine runs this very version of the program."""
     return resources()/"engine_source" if frozen() else Path(__file__).resolve().parents[1]
+
+
+def newer_ultralytics() -> Path:
+    """A newer Ultralytics beside the tested one, for training and analysis. Deleting the folder
+    restores the tested one."""
+    return directory().parent/"ultralytics-new"
+
+
+def python_path() -> str:
+    newer = newer_ultralytics()
+    return os.pathsep.join(str(p) for p in ([newer] if newer.is_dir() else [])+[package_source()])
 
 
 def environment() -> dict:

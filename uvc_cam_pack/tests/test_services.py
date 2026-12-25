@@ -237,3 +237,19 @@ def test_an_error_without_the_window_ends_with_a_message(tmp_path):
     result = subprocess.run([sys.executable, "-m", "uvc_lab", "--analyze", str(tmp_path/"missing.mp4")], capture_output=True,
                             timeout=60, env={**os.environ, "ZVISION_LAB_ENGINE": str(tmp_path/"none")})
     assert result.returncode == 1 and b"Traceback" in result.stderr
+
+
+@pytest.mark.parametrize("part", ["parameters", "buffers"])
+def test_a_damaged_model_is_refused(monkeypatch, tmp_path, part):
+    """A model whose training diverged loads without an error but never finds anything."""
+    import torch
+    from ultralytics import YOLO
+    from uvc_lab.analysis import YoloPipeline
+    from uvc_lab.config import AnalysisConfig
+    monkeypatch.setenv("UVC_LAB_CACHE", str(tmp_path))
+    model = YOLO("yolo11n.yaml")
+    with torch.no_grad():
+        next(w for w in getattr(model.model, part)() if w.is_floating_point() and w.ndim)[0] = float("nan")
+    model.save(tmp_path/"broken.pt")
+    with pytest.raises(ValueError, match="Damaged model: broken.pt"):
+        YoloPipeline(AnalysisConfig(models=[ModelConfig(path=str(tmp_path/"broken.pt"), task="auto")], device="cpu"))

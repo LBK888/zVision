@@ -17,6 +17,17 @@ class Tile:
     valid_mask: np.ndarray
 
 
+def straightened_size(config: GeometryConfig, w: int, h: int) -> tuple[int, int]:
+    """Size of the image after the perspective correction; the areas refer to that image."""
+    if not config.perspective:
+        return w, h
+    if config.output_size:
+        return tuple(config.output_size)
+    source = np.asarray(config.perspective, np.float32)*[w-1, h-1]
+    return (max(2, round(max(np.linalg.norm(source[1]-source[0]), np.linalg.norm(source[2]-source[3])))),
+            max(2, round(max(np.linalg.norm(source[3]-source[0]), np.linalg.norm(source[2]-source[1])))))
+
+
 class GeometryProcessor:
     def __init__(self, config: GeometryConfig):
         self.config = config
@@ -47,11 +58,7 @@ class GeometryProcessor:
         out_w, out_h = w, h
         if cfg.perspective:
             source = np.asarray(cfg.perspective, np.float32)*[w-1, h-1]
-            if cfg.output_size:
-                out_w, out_h = cfg.output_size
-            else:
-                out_w = max(2, round(max(np.linalg.norm(source[1]-source[0]), np.linalg.norm(source[2]-source[3]))))
-                out_h = max(2, round(max(np.linalg.norm(source[3]-source[0]), np.linalg.norm(source[2]-source[1]))))
+            out_w, out_h = straightened_size(cfg, w, h)
             dest = np.float32([[0, 0], [out_w-1, 0], [out_w-1, out_h-1], [0, out_h-1]])
             transform = cv2.getPerspectiveTransform(source.astype(np.float32), dest) @ transform
         valid = np.full((h, w), 255, np.uint8)

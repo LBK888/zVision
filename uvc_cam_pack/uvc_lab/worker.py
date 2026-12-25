@@ -119,24 +119,36 @@ class Server:
     def do_detect(self, message):
         """Detect on a few frames: what is there, and how many per ROI?"""
         from .analysis import fuse_models
+        from .config import geometry_override
         from .geometry import GeometryProcessor, Tile
         from .sources import inspect
         from .tracking import FixedCountTracker
         config = AppConfig.from_dict(message["config"])
         config.geometry.stabilize = False
         source = inspect(Path(message["source"]))
+        cameras = {name: GeometryProcessor(geometry_override(config.geometry, config.geometry.per_camera.get(name.split("/")[0], {})))
+                   for name in (source.streams if source.whole else [""])}
+
+        def tiles_of(index):
+            if source.whole:                # complete images of one or more cameras
+                tiles = []
+                for name, geometry in cameras.items():
+                    for tile in geometry.apply(source.read(index, name))[0]:
+                        tile.key = f"{name}/{tile.key}"
+                        tiles.append(tile)
+                return tiles
+            if source.kind == "run":        # each stream is one tile that was cropped when it was recorded
+                return [Tile(name, source.read(index, name), [], [0, 0, 0, 0], None) for name in source.streams]
+            return cameras[""].apply(source.read(index))[0]
+        if config.analysis.tracker == "single":
+            return self.find_single(config, message["frames"], tiles_of)
         pipeline = self.prepared(config)
-        geometry = GeometryProcessor(config.geometry)
         distinct = FixedCountTracker(config.analysis, 0).distinct
         frames = []
         for position, index in enumerate(message["frames"]):
             if self.stop.is_set():
                 break
-            objects = []
-            if source.kind == "run":        # each stream is one tile that was cropped when it was recorded
-                tiles = [Tile(name, source.read(index, name), [], [0, 0, 0, 0], None) for name in source.streams]
-            else:
-                tiles = geometry.apply(source.read(index))[0]
+            objects, tiles = [], tiles_of(index)
             for tile in tiles:
                 found = [d for d in fuse_models(pipeline.infer(tile.image, tile.valid_mask), config.analysis.fusion_iou)
                          if any(m.get("positive", True) for m in d["measurements"])]
@@ -147,7 +159,40 @@ class Server:
                                     "label": d["label"], "confidence": d["confidence"]})
             frames.append({"frame": index, "objects": objects, "rois": [t.key for t in tiles]})
             self.status("detect_progress", {"current": position+1, "total": len(message["frames"])})
-        return {"frames": frames, "models": [{"path": m.path, "task": m.task} for m in config.analysis.models], "device": pipeline.device}
+        best = None
+        if not any(f["objects"] for f in frames) and not self.stop.is_set():
+            # Is it the limit or the model?
+            for m in pipeline.config.models:
+                m.confidence = min(m.confidence, .05)
+            for index in message["frames"][:4]:
+                for tile in tiles_of(index):
+                    best = max([best or 0]+[d["confidence"] for objects in pipeline.infer(tile.image, tile.valid_mask) for d in objects])
+        return {"best_confidence": best, "frames": frames, "models": [{"path": m.path, "task": m.task} for m in config.analysis.models], "device": pipeline.device}
+
+    def find_single(self, config, wanted, tiles_of):
+        """The same for the tracker without a model; the wanted images also give the background."""
+        from .single import SingleObjectFinder
+        finder, images = SingleObjectFinder(config.analysis), {}
+        for position, index in enumerate(wanted):
+            if self.stop.is_set():
+                break
+            images[index] = tiles_of(index)
+            for tile in images[index]:
+                finder.learn(tile.key, tile.image)
+            self.status("detect_progress", {"current": position+1, "total": len(wanted)})
+        finder.ready(1.)
+        frames = []
+        for index, tiles in images.items():
+            objects = []
+            for tile in tiles:
+                left, top = tile.bounds[:2]
+                for d in finder.find(tile.key, tile.image, alone=True):
+                    x1, y1, x2, y2 = d["bbox"]
+                    objects.append({"roi": tile.key, "box": [x1+left, y1+top, x2+left, y2+top], "tile_box": d["bbox"],
+                                    "label": d["label"], "confidence": d["confidence"]})
+            frames.append({"frame": index, "objects": objects, "rois": [t.key for t in tiles]})
+        sizes = {stream: tracker.cfg.diameter for stream, tracker in finder.trackers.items()}
+        return {"best_confidence": None, "frames": frames, "models": [], "device": "cpu", "sizes": sizes}
 
     def do_analyze(self, message):
         from .analysis import AnalysisJob
@@ -188,9 +233,11 @@ class Worker:
         from .runtime import frozen
         if engine.installed():
             env = engine.environment()
-            env["PYTHONPATH"] = str(engine.package_source())
+            env["PYTHONPATH"] = engine.python_path()
             return [str(engine.script("python")), "-m", "uvc_lab.worker"], env
-        return ([sys.executable, "--worker"] if frozen() else [sys.executable, "-m", "uvc_lab.worker"]), dict(os.environ)
+        if frozen():
+            return [sys.executable, "--worker"], dict(os.environ)
+        return [sys.executable, "-m", "uvc_lab.worker"], {**os.environ, "PYTHONPATH": engine.python_path()}
 
     def start(self):
         if self.process is not None and self.process.poll() is None and self.connection is not None:

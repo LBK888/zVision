@@ -4,11 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
-import sqlite3
 
 import cv2
 import numpy as np
 
+from .runtime import database
 from .models import SUFFIXES as MODELS
 from .storage import read_image
 
@@ -20,12 +20,14 @@ FALLBACK_INTERVAL = 1.0
 
 
 def classify(path: Path) -> str:
-    """model, video, image, photos, run, settings, project, tracks or unknown."""
+    """model, video, image, photos, run, settings, project, tracks, package (training data) or unknown."""
     path = Path(path)
     name = path.name.lower()
     if path.is_dir():
         if name.endswith("_openvino_model"):
             return "model"
+        if (path/"data.yaml").is_file():
+            return "package"
         if (path/"records.sqlite").is_file():
             return "run"
         return "photos" if first_image(path) else "unknown"
@@ -35,7 +37,7 @@ def classify(path: Path) -> str:
         return "run"
     if name.endswith((PROJECT, PROJECT+".autosave")):
         return "project"
-    for kind, suffixes in (("model", MODELS), ("video", VIDEOS), ("image", IMAGES), ("tracks", TABLES)):
+    for kind, suffixes in (("model", MODELS), ("video", VIDEOS), ("image", IMAGES), ("tracks", TABLES), ("package", (".zip",))):
         if name.endswith(suffixes):
             return kind
     if name.endswith(".json"):
@@ -68,6 +70,7 @@ class Source:
     basis: str = "unknown"
     files: list[Path] = field(default_factory=list)
     note: str = ""
+    whole = False                   # an experiment with complete images that are not divided yet
 
     def read(self, index: int) -> np.ndarray:
         index = min(max(0, index), max(0, self.count-1))
@@ -169,25 +172,28 @@ def photo_time(path: Path) -> float | None:
 
 
 def inspect_run(run: Path) -> Source:
-    with sqlite3.connect(run/"records.sqlite") as db:
+    with database(run/"records.sqlite") as db:
         rows = db.execute("SELECT stream,timestamp,raw_path,processed_path,json_extract(metadata,'$.video_path'),json_extract(metadata,'$.video_frame'),"
-                          "json_extract(metadata,'$.tile_size'),json_extract(metadata,'$.sensor_to_tile') FROM frames "
+                          "json_extract(metadata,'$.tile_size'),json_extract(metadata,'$.sensor_to_tile'),json_extract(metadata,'$.whole_view') FROM frames "
                           "ORDER BY stream,timestamp,id").fetchall()
     streams: dict[str, list] = {}
-    for stream, timestamp, raw, processed, video, number, size, matrix in rows:
+    for stream, timestamp, raw, processed, video, number, size, matrix, _ in rows:
+        if not (raw or processed or video):
+            continue                            # a video with fewer frames per second than the camera leaves some out
         streams.setdefault(stream, []).append((timestamp, raw, processed, {
             "video_path": video, "video_frame": number, "tile_size": json.loads(size) if size else None,
             "sensor_to_tile": json.loads(matrix) if matrix else None}))
     if not streams:
-        raise ValueError(f"No frames in {run.name}")
-    return RunSource(run, streams, max(streams, key=lambda s: len(streams[s])))
+        raise ValueError(f"No saved images in {run.name}")
+    return RunSource(run, streams, max(streams, key=lambda s: len(streams[s])), bool(rows[0][8]))
 
 
 class RunSource(Source):
-    """Every stream (camera, target, ROI) of an experiment; images are already cropped."""
-    def __init__(self, run: Path, streams: dict[str, list], stream: str):
+    """Every stream (camera, target, ROI) of an experiment. The images are already cropped,
+    unless the whole view was recorded: then every stream is a camera."""
+    def __init__(self, run: Path, streams: dict[str, list], stream: str, whole=False):
         super().__init__(run, "run")
-        self.streams = streams
+        self.streams, self.whole = streams, whole
         self.choose(stream)
 
     def choose(self, stream: str) -> None:
@@ -231,7 +237,14 @@ class RunImages:
         if not ok:
             raise ValueError(f"Cannot decode frame {index} of {path}")
         width, height = metadata.get("tile_size") or (image.shape[1], image.shape[0])
-        return image[:height, :width]
+        matrix = metadata.get("sensor_to_tile")
+        if matrix and (image.shape[1]-width > 1 or image.shape[0]-height > 1):
+            # Videos made without tracking refer to the complete video they were cut from.
+            image = cv2.warpPerspective(image, np.asarray(matrix, float), (width, height))
+            if metadata.get("valid_region_bits"):
+                from .analysis import decode_mask
+                image[~decode_mask(metadata["valid_region_bits"])] = 0
+        return image[:height, :width]           # encoders add a line to an odd size
 
     def close(self):
         if self.reader is not None:
@@ -239,7 +252,45 @@ class RunImages:
         self.path = self.reader = None
 
 
-def recent_runs(folder: Path, limit=20) -> list[tuple[Path, str]]:
+def settings_of(run: Path):
+    """The settings an experiment was made with, or None if they cannot be read."""
+    from .config import AppConfig
+    try:
+        return AppConfig.load(Path(run)/"settings.json")
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def manifest_of(run: Path) -> dict:
+    try:
+        data = json.loads((Path(run)/"manifest.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def unfinished(manifest: dict) -> tuple[int, int] | None:
+    """(finished, planned) areas of an analysis that was stopped or failed."""
+    areas = (manifest.get("summary") or {}).get("areas") or {}
+    if manifest.get("kind") != "analysis" or manifest.get("state") in ("completed", "running"):
+        return None
+    if areas:
+        return areas["finished"], areas["planned"]
+    return (0, 0)                   # stopped by a version before 0.5, which did not count them
+
+
+def made_from(run: Path, folder: Path) -> list[Path]:
+    """Analyses in the folder that used this experiment as their input."""
+    run = Path(run).resolve()
+    found = []
+    for path in Path(folder).iterdir() if Path(folder).is_dir() else ():
+        origin = (manifest_of(path).get("summary") or {}).get("input_root") if (path/"records.sqlite").is_file() else None
+        if origin and path.resolve() != run and Path(origin) == run:
+            found.append(path)
+    return found
+
+
+def recent_runs(folder: Path, limit=30) -> list[tuple[Path, str]]:
     """Newest experiments first, as (folder, kind)."""
     if not Path(folder).is_dir():
         return []

@@ -252,7 +252,21 @@ class HybridTracker:
         return records
 
 
+class SingleTracker:
+    """There is one animal and the finder already follows it, so every detection is ID 1."""
+    statistics = None
+
+    def __init__(self, config: AnalysisConfig):
+        from .hybrid import TrackRecorder
+        self.recorder = TrackRecorder(config.trail_length)
+
+    def update(self, detections: list[dict], timestamp: float) -> list[dict]:
+        return self.recorder.frame(detections, [(1, 0)] if detections else [], timestamp)
+
+
 def make_tracker(config: AnalysisConfig, stream: str):
+    if config.tracker == "single":
+        return SingleTracker(config)
     animals = animals_in(config, stream)
     if config.tracker in ("hybrid", "idtracker"):
         return HybridTracker(config, animals)

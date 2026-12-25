@@ -8,11 +8,11 @@ from fractions import Fraction
 import json
 import os
 import base64
+import colorsys
 import zlib
 from pathlib import Path
 import re
 import shutil
-import sqlite3
 import subprocess
 import threading
 import time
@@ -21,8 +21,11 @@ import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from .config import AppConfig, AnalysisConfig, ModelConfig, geometry_override
+from .runtime import database
+from .config import AppConfig, AnalysisConfig, ModelConfig, cell_names, cells_of, geometry_override
 from .geometry import GeometryProcessor, transform_points
+from .progress import Progress
+from .single import SingleObjectFinder
 from .storage import RunStore, VideoSink, atomic_json, export_excel, file_hash, read_image, write_image
 from .tracking import HybridTracker, animals_in, iou, make_tracker, names_stream
 
@@ -200,6 +203,10 @@ class YoloPipeline:
                 model = YOLO(openvino_model(path, config.imgsz), task=m.task)
             self.models.append(model)
         for m, model in zip(config.models, self.models):
+            # Training that diverged leaves NaN: such a model loads, but never finds anything.
+            weights = getattr(model.model, "state_dict", dict)()        # includes the statistics of normalization layers
+            if not all(bool(w.isfinite().all()) for w in weights.values()):
+                raise ValueError(f"Damaged model: {Path(m.path).name}")
             if model.task != m.task:
                 raise ValueError(f"Model task mismatch: {m.path}: configured {m.task}, actual {model.task}")
         self.provenance = [{"config": asdict(m), "resolved_path": str(getattr(model, "ckpt_path", None) or m.path),
@@ -323,16 +330,42 @@ def decode_mask(record):
     return np.unpackbits(bits)[:np.prod(record["shape"])].reshape(record["shape"]).astype(bool)
 
 
+# Blue, green and red of the first eight IDs. Neighbours stay distinguishable with a color vision deficiency.
+ID_COLORS = [(224, 125, 37), (48, 114, 244), (148, 184, 0), (0, 166, 242), (172, 127, 238), (23, 138, 0), (226, 76, 106), (71, 70, 236)]
+
+
 def color_for(index: int) -> tuple[int, int, int]:
-    return ((index*67+70) % 200+40, (index*41+110) % 200+40, (index*97+50) % 200+40)
+    if 1 <= index <= len(ID_COLORS):
+        return ID_COLORS[index-1]
+    red, green, blue = colorsys.hsv_to_rgb(index*.618034 % 1, .75, .9)      # hues far apart for numbers that follow each other
+    dim = min(1., .62/(.299*red+.587*green+.114*blue))                      # yellow and green would vanish on a bright plate
+    return round(255*blue*dim), round(255*green*dim), round(255*red*dim)
+
+
+class LongTrails:
+    """Trails of twice the recorded length, put together from the records of consecutive frames."""
+    def __init__(self, length: int):
+        self.length, self.points, self.hits = 2*length, {}, {}
+
+    def add(self, tracks: list[dict]) -> list[dict]:
+        """Must see every frame once. Adds "trail_long" to the records."""
+        for t in tracks:
+            new = [list(p) for p in t["trail"]]
+            if t["id"] in self.points:          # one point was added for every time the animal was seen
+                added = min(len(new), max(0, t["hits"]-self.hits[t["id"]]))
+                new = (self.points[t["id"]]+new[len(new)-added:])[-self.length:]
+            self.points[t["id"]], self.hits[t["id"]] = new, t["hits"]
+            t["trail_long"] = new
+        return tracks
 
 
 def render(image: np.ndarray, detections: list[dict], tracks: list[dict], timestamp: float, config: AnalysisConfig, highlight=None) -> np.ndarray:
     canvas = image.copy()
-    o, font, thickness = config.overlays, config.font_scale, config.line_width
+    small = min(1., min(image.shape[:2])/600)               # in a small cell the text would cover the animals
+    o, font, thickness = config.overlays, max(min(.35, config.font_scale), config.font_scale*small), max(1, round(config.line_width*small))
     for d in detections:
-        color = color_for(d.get("track_id", sum(map(ord, d["label"]))))
-        if d.get("track_id") == highlight:
+        color = color_for(d.get("track_id", 1+sum(map(ord, d["label"])) % len(ID_COLORS)))      # the class, while there is no ID
+        if highlight is not None and d.get("track_id") == highlight:
             color = (0, 235, 255)
         x1, y1, x2, y2 = map(lambda v: int(round(v)), d["bbox"])
         if o.get("masks") and d.get("polygon"):
@@ -355,21 +388,22 @@ def render(image: np.ndarray, detections: list[dict], tracks: list[dict], timest
             cv2.polylines(canvas, [poly], True, color, thickness)
         if o.get("boxes"):
             cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness)
-        if o.get("labels"):
-            label = f"{d['label']} {d['confidence']:.2f}"
-            if "track_id" in d:
-                label += f" #{d['track_id']}"
-            if "votes" in d:
-                label += f" [{d['votes']}/3]"
-            cv2.putText(canvas, label, (x1, max(15, y1-5)), cv2.FONT_HERSHEY_SIMPLEX, font, color, thickness, cv2.LINE_AA)
+        text = [d["label"]] if o.get("class") else []
+        if o.get("confidence"):
+            text.append(f"{d['confidence']:.2f}"+(f" [{d['votes']}/3]" if "votes" in d else ""))
+        if o.get("ids") and "track_id" in d:
+            text.append(f"#{d['track_id']}")
+        if text:
+            cv2.putText(canvas, " ".join(text), (x1, max(15, y1-5)), cv2.FONT_HERSHEY_SIMPLEX, font, color, thickness, cv2.LINE_AA)
         if o.get("keypoints") and d.get("keypoints"):
             for p in d["keypoints"]:
                 if len(p) < 3 or p[2] >= .3:
                     cv2.circle(canvas, (round(p[0]), round(p[1])), max(2, thickness+1), color, -1)
     for t in tracks:
         color = color_for(t["id"])
-        if o.get("trails") and len(t["trail"]) >= 2:
-            cv2.polylines(canvas, [np.array(t["trail"], np.int32)], False, color, thickness)
+        trail = t.get("trail_long", t["trail"]) if o.get("trails_long") else t["trail"] if o.get("trails") else []
+        if len(trail) >= 2:
+            cv2.polylines(canvas, [np.array(trail, np.int32)], False, color, thickness)
         if o.get("velocity"):
             a = ((t["bbox"][0]+t["bbox"][2])/2, (t["bbox"][1]+t["bbox"][3])/2)
             # Arrow represents one second of movement; numerical value is px/s.
@@ -442,7 +476,7 @@ def discover_sequences(root: Path, interval: float, prefer_raw=False, reprocess_
     if db_path.exists():
         groups = defaultdict(list)
         seen_raw = set()
-        with sqlite3.connect(db_path) as db:
+        with database(db_path) as db:
             for stream, seq, ts, raw, processed, metadata in db.execute("SELECT stream,sequence,timestamp,raw_path,processed_path,metadata FROM frames ORDER BY stream,timestamp,id"):
                 selected = (raw or processed) if prefer_raw else (processed or raw)
                 meta = json.loads(metadata)
@@ -456,6 +490,10 @@ def discover_sequences(root: Path, interval: float, prefer_raw=False, reprocess_
                 if p.is_file():
                     if not from_video:
                         meta.pop("video_frame", None)
+                    if meta.get("whole_view"):          # complete images: the areas are applied now
+                        meta["original_path"] = str(root/raw) if raw else ""
+                        groups[stream].append(InputFrame(p, ts, seq, stream, meta))
+                        continue
                     meta["original_path"] = str(root/raw) if raw and (root/raw).is_file() else ""
                     if meta.get("valid_mask"):
                         meta["valid_mask_path"] = str(root/meta["valid_mask"])
@@ -522,23 +560,42 @@ class AnalysisJob:
         segment_hashes = {}
         fixed_counts = {}
         cfg = self.config
+        single = infer and cfg.analysis.tracker == "single"
+        if single:
+            cfg.analysis.known_objects, cfg.analysis.consensus = [], "none"
         # These results need the whole recording, so tracks are written at the end.
         deferred = infer and (cfg.analysis.tracker in ("hybrid", "idtracker") or bool(cfg.analysis.known_objects))
         roi_videos = {}
         positions = defaultdict(list)       # stream -> [(frames row, timestamp)]
         summary_hybrid = {}
-        shown = {}
-        count = 0
+        previewed, long_trails = set(), {}
+        count = finished = 0
+        areas_in = {group: 1 if inputs[0].processed or inputs[0].metadata.get("roi") else
+                    cells_of(geometry_override(cfg.geometry, cfg.geometry.per_camera.get(inputs[0].metadata.get("camera", group.split("/")[0]), {})))
+                    for group, inputs in groups.items()}
+        planned = sum(areas_in.values())
+        progress = Progress(self.status, {group: self.steps(group, inputs, areas_in[group], infer, single, deferred)
+                                          for group, inputs in groups.items()}, areas_in, sum(map(len, groups.values())))
         error = None
         try:
-            if infer:
+            if single:
+                pipeline = SingleObjectFinder(cfg.analysis)
+                atomic_json(store.path/"models.json", pipeline.provenance)
+            elif infer:
                 self.status("loading_models", {})
                 pipeline = self.pipeline_factory(self.config.analysis)
                 atomic_json(store.path/"models.json", pipeline.provenance)
-            total = sum(len(xs) for xs in groups.values())
+            def identified(done, total, at_once, group, images):
+                progress.begin(group, identify=total*images)
+                if total:       # the first of two that run at once says little about the speed of both
+                    progress.at("identify", done*images, min(at_once, total)*images, rois_done=done, rois_total=total)
+
             for group, inputs in groups.items():
                 if self.stop_event.is_set():
                     break
+                progress.begin(group)
+                seen = 0
+                overview = None                 # complete first image, if it is divided here
                 transforms = {}
                 trackers = {}
                 pending = []
@@ -550,8 +607,9 @@ class AnalysisJob:
                 steps = np.diff([source.timestamp for source in inputs[:500]])
                 input_fps = min(500., max(.01, 1/float(np.median(steps)))) if len(steps) and np.median(steps) > 0 else cfg.storage.video_fps
 
-                def prepare(source):
-                    nonlocal reader, reader_path
+                def cut(source):
+                    """(stream, image, metadata, mask) of every area of one image."""
+                    nonlocal reader, reader_path, overview
                     index = source.metadata.get("video_frame")
                     if index is None:
                         image = read_image(source.path)
@@ -568,7 +626,7 @@ class AnalysisJob:
                         ok, image = reader.read()
                         if not ok:
                             raise ValueError(f"Cannot decode frame {index} in {source.path}")
-                        if source.processed:
+                        if source.processed or source.metadata.get("whole_view"):
                             w, h = source.metadata["tile_size"]
                             image = image[:h, :w]
                     if source.processed:
@@ -576,8 +634,8 @@ class AnalysisJob:
                         mask = read_image(mask_path)[:, :, 0] if mask_path and Path(mask_path).is_file() else None
                         if mask is None and source.metadata.get("valid_region_bits"):
                             mask = decode_mask(source.metadata["valid_region_bits"]).astype(np.uint8)*255
-                        tiles = [(source.stream, image, source.metadata, mask)]
-                    elif cfg.analysis.use_capture_geometry and source.metadata.get("sensor_to_tile") and source.metadata.get("tile_size"):
+                        return [(source.stream, image, source.metadata, mask)]
+                    if cfg.analysis.use_capture_geometry and source.metadata.get("sensor_to_tile") and source.metadata.get("tile_size"):
                         # Replay the actual recorded per-frame transform, including
                         # stabilization, instead of estimating a new transform.
                         matrix = np.asarray(source.metadata["sensor_to_tile"], np.float64)
@@ -590,24 +648,30 @@ class AnalysisJob:
                         elif source.metadata.get("valid_region_bits"):
                             mask = cv2.bitwise_and(mask, decode_mask(source.metadata["valid_region_bits"]).astype(np.uint8)*255)
                         tile[mask == 0] = 0
-                        tiles = [(source.stream, tile, source.metadata, mask)]
-                    else:
-                        # A raw capture record already refers to a particular ROI.
-                        # Recompute using the original saved capture geometry when
-                        # available; otherwise apply the current geometry to imports.
-                        camera = source.metadata.get("camera", group.split("/")[0])
-                        if camera not in transforms:
-                            geo = geometry_override(cfg.geometry, cfg.geometry.per_camera.get(camera, {}))
-                            transforms[camera] = GeometryProcessor(geo)
-                        split, report = transforms[camera].apply(image)
-                        desired_roi = source.metadata.get("roi")
-                        tiles = [(group+"/"+t.key if not desired_roi else source.stream, t.image,
-                                  {**source.metadata, "sensor_to_tile": t.sensor_to_tile, "bounds": t.bounds, "geometry": report}, t.valid_mask)
-                                 for t in split if not desired_roi or t.key == desired_roi]
-                    prepared = {}
+                        return [(source.stream, tile, source.metadata, mask)]
+                    # A raw capture record already refers to a particular ROI.
+                    # Recompute using the original saved capture geometry when
+                    # available; otherwise apply the current geometry to imports.
+                    camera = source.metadata.get("camera", group.split("/")[0])
+                    if camera not in transforms:
+                        geo = geometry_override(cfg.geometry, cfg.geometry.per_camera.get(camera, {}))
+                        transforms[camera] = GeometryProcessor(geo)
+                    if overview is None and areas_in[group] > 1:
+                        overview = image.copy()
+                    split, report = transforms[camera].apply(image)
+                    desired_roi = source.metadata.get("roi")
+                    known = {k: v for k, v in source.metadata.items() if k != "whole_view"}
+                    return [(group+"/"+t.key if not desired_roi else source.stream, t.image,
+                             {**known, "sensor_to_tile": t.sensor_to_tile, "bounds": t.bounds, "geometry": report}, t.valid_mask)
+                            for t in split if not desired_roi or t.key == desired_roi]
+
+                def prepare(source):
+                    tiles, prepared = cut(source), {}
                     images, masks = [t[1] for t in tiles], [t[3] for t in tiles]
                     if pipeline is None:
                         found = [([], [])]*len(tiles)
+                    elif single:
+                        found = [([pipeline.find(t[0], t[1])], []) for t in tiles]
                     elif hasattr(pipeline, "infer_many"):
                         found = pipeline.infer_many(images, masks)
                     else:
@@ -621,7 +685,7 @@ class AnalysisJob:
                     return prepared
 
                 def consume(source, current, before, after):
-                    nonlocal count
+                    nonlocal count, seen, overview
                     for stream, (image, metadata, per_model) in current.items():
                         if cfg.analysis.consensus == "temporal" and pipeline:
                             accepted_models = []
@@ -683,20 +747,48 @@ class AnalysisJob:
                             row = store.db.execute("SELECT last_insert_rowid()").fetchone()[0]
                             positions[stream].append((row, source.timestamp, source.sequence, np.array([d["bbox"] for d in ds], float).reshape(-1, 4)))
                         make_video = (cfg.storage.annotated_video and not deferred) or not infer
-                        if not make_video and time.monotonic()-shown.get(stream, -1) < .1:
+                        # The window shows the first image of every ROI. Drawing more of them only costs time.
+                        first = stream not in previewed
+                        if cfg.analysis.overlays.get("trails_long") and make_video:
+                            tracks = long_trails.setdefault(stream, LongTrails(cfg.analysis.trail_length)).add(tracks)
+                        if not make_video and not first:
                             continue
-                        shown[stream] = time.monotonic()
-                        annotated = render(image, [d for d in ds if d.get("positive", True)], tracks, source.timestamp-origin, cfg.analysis)
-                        if make_video:
-                            if stream not in videos:
-                                video_cfg = AppConfig.from_dict(cfg.to_dict())
-                                video_cfg.capture.mode = "timelapse"
-                                videos[stream] = VideoSink(store.path/"videos"/stream/"analysis", video_cfg, (image.shape[1], image.shape[0]))
-                            videos[stream].write(annotated, source.timestamp)
-                        self.preview(stream, annotated)
+                        previewed.add(stream)
+                        positive = [d for d in ds if d.get("positive", True)]
+                        if first and overview is not None and inverse is not None:
+                            size = overview.shape[1], overview.shape[0]
+                            overview = render(overview, *project_overlays(positive, tracks, inverse, size), source.timestamp-origin, cfg.analysis)
+                            w, h = image.shape[1], image.shape[0]
+                            cv2.polylines(overview, [np.array(transform_points([[0, 0], [w, 0], [w, h], [0, h]], inverse), np.int32)], True,
+                                          (217, 194, 128), max(1, round(min(size)/400)))
+                        elif first:
+                            self.preview(stream, render(image, positive, tracks, source.timestamp-origin, cfg.analysis))
+                        if not make_video:
+                            continue
+                        annotated = render(image, positive, tracks, source.timestamp-origin, cfg.analysis)
+                        if stream not in videos:
+                            video_cfg = AppConfig.from_dict(cfg.to_dict())
+                            video_cfg.capture.mode = "timelapse"
+                            videos[stream] = VideoSink(store.path/"videos"/stream/"analysis", video_cfg, (image.shape[1], image.shape[0]))
+                        videos[stream].write(annotated, source.timestamp)
+                    if overview is not None and before is None:
+                        self.preview(group, overview)
                     count += 1
-                    self.status("analysis_progress", {"current": count, "total": total, "stream": group})
+                    seen += 1
+                    progress.at("detect" if infer else "draw", seen)
 
+                if single:
+                    # The background is made of images from the whole recording.
+                    chosen = pipeline.samples(len(inputs), np.prod(cut(inputs[0])[0][1].shape)*areas_in[group])
+                    progress.begin(group, background=len(chosen))
+                    for number, index in enumerate(chosen, 1):
+                        if self.stop_event.is_set():
+                            break
+                        for stream, tile, _, _ in cut(inputs[index]):
+                            pipeline.learn(stream, tile)
+                        progress.at("background", number)
+                    pipeline.ready(input_fps)
+                    transforms.clear()          # stabilization starts again with the first image
                 # A rolling three-frame window bounds image/inference memory.
                 for source in inputs:
                     if self.stop_event.is_set():
@@ -717,10 +809,17 @@ class AnalysisJob:
                     for stream in waiting:
                         if stream in roi_videos:
                             roi_videos[stream].close()
-                    recognized = self.recognize({s: (trackers[s], positions[s], roi_videos.get(s)) for s in waiting}, from_video)
-                    for stream in waiting:
+                    recognized = self.recognize({s: (trackers[s], positions[s], roi_videos.get(s)) for s in waiting}, from_video,
+                                                lambda *how_far: identified(*how_far, group, len(inputs)))
+                    for number, stream in enumerate(waiting):
                         summary_hybrid[stream] = self.finish_stream(stream, trackers[stream], positions.pop(stream), roi_videos.get(stream),
-                                                                    recognized.get(stream, (None, {})), videos)
+                                                                    recognized.get(stream, (None, {})), videos,
+                                                                    lambda k, before=number*len(inputs): progress.at("finish", before+k))
+                if single:
+                    summary_hybrid.update({stream: pipeline.report(stream) for stream in trackers})
+                if not self.stop_event.is_set():
+                    finished += areas_in[group]
+                    progress.finish(group)
             with store.lock:
                 recorded = store.db.execute("SELECT COUNT(*) FROM frames").fetchone()[0]
             if recorded == 0 and not self.stop_event.is_set():
@@ -742,7 +841,9 @@ class AnalysisJob:
                     summaries[stream] = video.close()
                 except Exception as caught:
                     error = error or caught
-            summary = {"input_frames": count, "input_root": str(self.root), "videos": summaries, "error": str(error) if error else None}
+            progress.at("report", 0)
+            summary = {"input_frames": count, "input_root": str(self.root), "videos": summaries, "error": str(error) if error else None,
+                       "areas": {"planned": planned, "finished": finished}}
             if summary_hybrid:
                 summary["tracking"] = summary_hybrid
             if fixed_counts:
@@ -752,12 +853,29 @@ class AnalysisJob:
                                            if not any(names_stream(roi, stream) for stream in fixed_counts)]
                 self.status("fixed_number", {"streams": fixed_counts, "unknown_rois": summary["unknown_rois"]})
             store.finish("error" if error else ("cancelled" if self.stop_event.is_set() else "completed"), summary)
-            export_excel(store.path)
+            export_excel(store.path, lambda share: progress.at("report", share*progress.report_size))
         if error:
             raise error
         return store.path
 
-    def recognize(self, streams: dict, from_video: bool) -> dict:
+    def steps(self, group: str, inputs: list, areas: int, infer: bool, single: bool, deferred: bool) -> dict[str, int]:
+        """The number of images every step of a group has to look at, as far as it is known in advance."""
+        a, images = self.config.analysis, len(inputs)
+        if not infer:
+            return {"draw": images}
+        steps = {"background": min(images, a.single_samples)} if single else {}
+        steps["detect"] = images
+        if a.tracker in ("hybrid", "idtracker"):
+            from . import engine
+            geometry = geometry_override(self.config.geometry, self.config.geometry.per_camera.get(group.split("/")[0], {}))
+            names = [group] if areas == 1 and inputs[0].processed else [f"{group}/{name}" for name in cell_names(geometry)]
+            from_video, available = "video_frame" in inputs[0].metadata, engine.idtracker_command() is not None
+            steps["identify"] = images*sum(not appearance_obstacle(animals_in(a, name), inputs, from_video, available) for name in names)
+        if deferred:
+            steps["finish"] = images*areas
+        return steps
+
+    def recognize(self, streams: dict, from_video: bool, tell=lambda done, total, at_once: None) -> dict:
         """Run idtracker.ai where it can help: {stream: (Appearance or None, report)}."""
         from . import engine
         results, work = {}, {}
@@ -775,12 +893,12 @@ class AnalysisJob:
 
         def run(stream):
             animals, boxes, video = work[stream]
-            tell = lambda line="": self.status("tracking_stage", {"stream": stream, "engine": "idtracker.ai", "detail": line, **progress})
+            stage = lambda line="": self.status("tracking_stage", {"stream": stream, "engine": "idtracker.ai", "detail": line, **progress})
             if self.stop_event.is_set():
                 return None, {"idtracker_skipped": "cancelled"}
-            tell()
+            stage()
             try:
-                found, settings = engine.run_idtracker(video, boxes, animals, self.store.path/"idtracker"/stream, tell, self.stop_event, device)
+                found, settings = engine.run_idtracker(video, boxes, animals, self.store.path/"idtracker"/stream, stage, self.stop_event, device)
                 return found, {"idtracker": {"score": found.score, "accuracy": found.accuracy, "coverage": found.coverage, "reliable": found.reliable,
                                              "settings": {k: v for k, v in settings.items() if k not in ("arena", "trials")}}}
             except engine.Cancelled:
@@ -792,13 +910,16 @@ class AnalysisJob:
                 return None, {"idtracker_skipped": "failed"}
             finally:
                 progress["done"] += 1
-                tell()
+                stage()
+                tell(progress["done"], len(work), at_once)
+        at_once = parallel_recognitions(device) if work else 1
+        tell(0, len(work), at_once)
         if work:
-            with ThreadPoolExecutor(parallel_recognitions(device)) as pool:
+            with ThreadPoolExecutor(at_once) as pool:
                 results.update(zip(work, pool.map(run, work)))
         return results
 
-    def finish_stream(self, stream, tracker, frames, roi_video, recognized, videos) -> dict:
+    def finish_stream(self, stream, tracker, frames, roi_video, recognized, videos, tell=lambda images: None) -> dict:
         """Second pass over one ROI: decide the identities, store them, draw the video."""
         from . import hybrid
         cfg, store = self.config, self.store
@@ -817,6 +938,7 @@ class AnalysisJob:
         store.candidates(stream, {n: [[f[2], {int(j): i for j, i in zip(row, numbers) if j >= 0}] for f, row in zip(frames, table)]
                                   for n, (table, numbers) in {**tables, name: (links, ids)}.items()})
         recorder = hybrid.TrackRecorder(cfg.analysis.trail_length)
+        long_trails = LongTrails(cfg.analysis.trail_length) if cfg.analysis.overlays.get("trails_long") else None
         reader = None
         if cfg.storage.annotated_video:
             drawing = AppConfig.from_dict(cfg.to_dict())
@@ -830,6 +952,9 @@ class AnalysisJob:
                     store.db.execute("UPDATE frames SET detections=?, tracks=? WHERE id=?", (json.dumps(ds, allow_nan=False), json.dumps(tracks, allow_nan=False), row))
                     if k % 200 == 199:
                         store.db.commit()
+                tell(k+1)
+                if long_trails:
+                    long_trails.add(tracks)
                 if not cfg.storage.annotated_video or self.stop_event.is_set():
                     continue
                 if processed:
@@ -896,10 +1021,10 @@ def redraw_cache(run: Path, config: AppConfig, stop: threading.Event | None = No
     output = run/("redraw_"+time.strftime("%Y%m%d_%H%M%S"))
     output.mkdir(exist_ok=False)
     config.save(output/"settings.json", redact=True)
-    videos = {}
-    from .sources import RunImages
-    images = RunImages(run)
-    with sqlite3.connect(run/"records.sqlite") as db:
+    videos, long_trails = {}, {}
+    from .sources import RunImages, settings_of
+    images, recorded = RunImages(run), settings_of(run)
+    with database(run/"records.sqlite") as db:
         chosen = [r[0] for r in db.execute("SELECT DISTINCT stream FROM frames") if streams is None or r[0] in streams]
         marks = ",".join("?"*len(chosen))
         total = db.execute(f"SELECT COUNT(*) FROM frames WHERE stream IN ({marks})", chosen).fetchone()[0]
@@ -911,6 +1036,9 @@ def redraw_cache(run: Path, config: AppConfig, stop: threading.Event | None = No
                     break
                 metadata = json.loads(meta)
                 detections, track_records = json.loads(ds), json.loads(tracks)
+                if config.analysis.overlays.get("trails_long"):
+                    length = (recorded or config).analysis.trail_length
+                    long_trails.setdefault(stream, LongTrails(length)).add(track_records)
                 if config.analysis.redraw_original:
                     original = metadata.get("original_path")
                     if not original:
@@ -961,5 +1089,7 @@ def project_overlays(detections, tracks, inverse, output_size=None):
         points = np.array(transform_points([center, velocity_tip], inverse))
         t["velocity_px_s"] = (points[1]-points[0]).tolist()
         t["bbox"] = box_in_sensor(t["bbox"])
-        t["trail"] = transform_points(t["trail"], inverse) if t["trail"] else []
+        for key in ("trail", "trail_long"):
+            if t.get(key):
+                t[key] = transform_points(t[key], inverse)
     return ds, ts

@@ -11,8 +11,8 @@ import cv2
 import numpy as np
 
 from .camera import open_camera
-from .config import AppConfig, geometry_override
-from .geometry import GeometryProcessor
+from .config import AppConfig, geometry_override, saves_whole_view
+from .geometry import GeometryProcessor, Tile
 from .hardware import Handshake, SensorWorker
 from .storage import RunStore, VideoSink, estimate_storage, export_excel, write_image
 
@@ -135,6 +135,7 @@ class CaptureSession:
         self.videos = {}
         self.preview_times = {}
         self.geometry = {}
+        self.whole = saves_whole_view(config)
         self.started_monotonic = None
         self.saving_time = 0.0
         self.first_saved = None
@@ -189,15 +190,20 @@ class CaptureSession:
         relative = Path("images")/packet.camera/packet.target
         filename = f"{packet.sequence:010d}_{int(packet.timestamp*1e6)}"
         raw_path = ""
-        if s.raw:
+        if s.raw or (self.whole and s.processed):
             raw_path = (relative/"raw"/(filename+"."+s.image_format)).as_posix()
             write_image(self.store.path/raw_path, packet.image, s.jpeg_quality)
             packet.outputs.append(raw_path)
-        tiles, geometry = self.geometry[key].apply(packet.image)
+        height, width = packet.image.shape[:2]
+        if self.whole:
+            # The areas are in settings.json; they can still be changed before the analysis.
+            tiles, geometry = [Tile("", packet.image, [], [0, 0, width, height], None)], None
+        else:
+            tiles, geometry = self.geometry[key].apply(packet.image)
         for tile in tiles:
-            stream = f"{packet.camera}/{packet.target}/{tile.key}"
+            stream = "/".join(x for x in (packet.camera, packet.target, tile.key) if x)
             processed_path = ""
-            if s.processed:
+            if s.processed and not self.whole:
                 processed_path = (relative/tile.key/(filename+"."+s.image_format)).as_posix()
                 write_image(self.store.path/processed_path, tile.image, s.jpeg_quality)
                 packet.outputs.append(processed_path)
@@ -213,19 +219,22 @@ class CaptureSession:
                     # Complete the current target's file before allowing movement.
                     self.videos[stream]._close_segment()
                     packet.outputs.append(self.videos[stream].video_path.relative_to(self.store.path).as_posix())
-            # Lossless geometric validity masks are saved once per stream; stabilization
-            # border differences are represented by the per-frame transform as well.
-            dynamic_mask = self.geometry[key].config.stabilize
-            mask_path = (Path("masks")/stream/((filename if dynamic_mask else "valid")+".png")).as_posix()
-            if not (self.store.path/mask_path).exists():
-                write_image(self.store.path/mask_path, tile.valid_mask)
-            meta = {**video_ref, "camera": packet.camera, "target": packet.target, "roi": tile.key,
-                    "camera_controls": packet.controls,
-                    "sensor_to_tile": tile.sensor_to_tile, "bounds": tile.bounds, "valid_mask": mask_path,
-                    "geometry": geometry, "source_size": [packet.image.shape[1], packet.image.shape[0]]}
+            meta = {**video_ref, "camera": packet.camera, "target": packet.target, "camera_controls": packet.controls,
+                    "source_size": [width, height]}
+            if self.whole:
+                meta["whole_view"] = True
+            else:
+                # Lossless geometric validity masks are saved once per stream; stabilization
+                # border differences are represented by the per-frame transform as well.
+                dynamic_mask = self.geometry[key].config.stabilize
+                mask_path = (Path("masks")/stream/((filename if dynamic_mask else "valid")+".png")).as_posix()
+                if not (self.store.path/mask_path).exists():
+                    write_image(self.store.path/mask_path, tile.valid_mask)
+                meta.update(roi=tile.key, sensor_to_tile=tile.sensor_to_tile, bounds=tile.bounds, valid_mask=mask_path, geometry=geometry)
             meta["tile_size"] = [tile.image.shape[1], tile.image.shape[0]]
-            self.store.frame(stream, packet.sequence, packet.timestamp, packet.monotonic, raw_path, processed_path, meta)
-            self.emit_preview(stream, tile.image)
+            self.store.frame(stream, packet.sequence, packet.timestamp, packet.monotonic, raw_path, processed_path, meta, commit=False)
+        self.store.commit()         # all cells of an image at once: many times faster than one by one
+        self.emit_preview(packet.camera, packet.image)      # the whole view; the window draws the areas on it
         self.saved += 1
         self.saved_by_camera[packet.camera] = self.saved_by_camera.get(packet.camera, 0)+1
         self.first_saved = self.first_saved or packet.monotonic

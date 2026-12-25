@@ -6,17 +6,19 @@ import os
 from pathlib import Path
 
 import numpy as np
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QKeySequence
+from PyQt6.QtCore import QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QAction, QColor, QKeySequence, QPainter
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                             QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton, QRadioButton, QSpinBox,
-                             QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolBar, QToolButton, QVBoxLayout, QWidget)
+                             QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton, QRadioButton,
+                             QSizePolicy, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import formats, qc, runs
+from ..messages import explain
+from ..widgets import Tools
+from . import formats, qc, runs, text
 from .canvas import ARENA, DRAW, SELECT, Canvas, track_color
 from .model import INTERP, EditError, MergeConflict, TrackDoc
 from .text import say
-from .timeline import Timeline
+from .timeline import ORDERS, Timeline
 from .video import FrameReader, VideoReader, detect_wells
 
 VIDEOS = "(*.mp4 *.avi *.mkv *.mov *.m4v *.wmv *.webm)"
@@ -47,12 +49,11 @@ class Editor(QWidget):
 
         self.canvas, self.timeline = Canvas(), Timeline()
         self.canvas.hint = say("empty")
-        self.where = QLabel(objectName="muted")
-        self.message = QLabel(objectName="muted")
+        self.where, self.message = Brief(), Brief()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        self.head, self.bar = QHBoxLayout(), QToolBar()
+        self.head, self.bar = QHBoxLayout(), Tools()
         self.head.setSpacing(8)
         self.head.setContentsMargins(14, 10, 14, 6)
         layout.addLayout(self.head)
@@ -71,7 +72,8 @@ class Editor(QWidget):
         self.foot = QHBoxLayout()
         self.foot.setSpacing(8)
         self.foot.setContentsMargins(14, 6, 14, 7)
-        self.foot.addWidget(self.message, 1)
+        self.message.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.foot.addWidget(self.message)           # without a stretch: in a small window both texts give up the same room
         self.foot.addWidget(self.where)
         layout.addLayout(self.foot)
         self._build_actions()
@@ -243,7 +245,6 @@ class Editor(QWidget):
         self.label_act.setChecked(True)
 
         bar = self.bar
-        bar.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
         for a in (undo, redo, None, cut, head, tail, None, merge, swap, None, fill, self.draw_act, None, self.path_act, mark):
             bar.addAction(a) if a else bar.addSeparator()
         more = QToolButton(text=say("more"), popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -253,6 +254,10 @@ class Editor(QWidget):
             menu.addAction(a) if a else menu.addSeparator()
         more.setMenu(menu)
         bar.addWidget(more)
+        self.order_button = Steady([say("order", name=say("order_"+order)) for order in ORDERS])
+        self.order_button.setToolTip(say("order_tip"))
+        self.order_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.order_button.clicked.connect(self._next_order)
         self.play_button = QPushButton(say("a_play"))
         self.play_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.play_button.clicked.connect(self.toggle_play)
@@ -265,11 +270,11 @@ class Editor(QWidget):
         self.frame_box.setKeyboardTracking(False)
         self.frame_box.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.frame_box.valueChanged.connect(self.go)
-        for i, x in enumerate((self.play_button, self.speed_box, QLabel(say("frame")), self.frame_box)):
+        for i, x in enumerate((self.order_button, self.play_button, self.speed_box, QLabel(say("frame")), self.frame_box)):
             self.foot.insertWidget(i, x)
         self.edit_acts = [cut, head, tail, fill, del_box, del_track, del_range, renum, self.path_act, zoom]
         self.pair_acts = [merge, swap]
-        self.doc_acts = [save, export, self.draw_act, self.arena_act, auto, mark, unmark, wells, nxt, prv, r_in, r_out, play, fit]
+        self.doc_acts = [save, export, self.draw_act, self.arena_act, auto, mark, unmark, wells, nxt, prv, r_in, r_out, play, fit, self.order_button]
 
     # ---------------------------------------------------------- open / save
 
@@ -467,7 +472,7 @@ class Editor(QWidget):
             Path(self.project_path).parent.mkdir(exist_ok=True)
             formats.save_project(self.project_path, self.doc, self._project_info())
         except OSError as e:
-            QMessageBox.critical(self, say("failed"), str(e))
+            QMessageBox.critical(self, say("failed"), explain(str(e), text.language))
             return False
         Path(self.project_path + ".autosave").unlink(missing_ok=True)
         self._saved_version = self._autosaved_version = self.doc.version
@@ -650,8 +655,7 @@ class Editor(QWidget):
         if self.doc.version != self._seen_version:
             self._seen_version = self.doc.version
             self.canvas._hover = None
-            self.timeline.rebuild(self.issues)
-            self._fill_tracks()
+            self._order_tracks()
             self.issue_timer.start()
         self._sync()
 
@@ -781,7 +785,7 @@ class Editor(QWidget):
                 self.kind_box.addItem(f"{say(k)}  ({counts[k]})", k)
         self.kind_box.setCurrentIndex(max(0, self.kind_box.findData(current)))
         self.kind_box.blockSignals(False)
-        self.timeline.rebuild(self.issues)
+        self._order_tracks()
         self._fill_issues()
 
     def _fill_issues(self) -> None:
@@ -822,7 +826,7 @@ class Editor(QWidget):
             self.canvas.show_both(i.origin, (i.x, i.y))
         else:
             self.canvas.center_on(i.x, i.y)
-        self.timeline.reveal(i.tid)
+        self.timeline.reveal(i.tid, i.other)
         self._sync()
 
     def _step_issue(self, d: int) -> None:
@@ -860,6 +864,21 @@ class Editor(QWidget):
 
     # ---------------------------------------------------------------- panels
 
+    def _order_tracks(self) -> None:
+        """The list of tracks has the order of the timeline."""
+        self.timeline.rebuild(self.issues)
+        self._fill_tracks()
+
+    def _next_order(self) -> None:
+        t = self.timeline
+        t.order = ORDERS[(ORDERS.index(t.order) + 1) % len(ORDERS)]
+        self.order_button.setText(say("order", name=say("order_"+t.order)))
+        self._order_tracks()
+        if self.sel >= 0:
+            t.reveal(self.sel, self.partner)
+        else:
+            t.verticalScrollBar().setValue(0)
+
     def _fill_tracks(self) -> None:
         t = self.track_table
         t.setUpdatesEnabled(False)
@@ -871,6 +890,7 @@ class Editor(QWidget):
                 if c == 0:
                     item.setForeground(track_color(tid).darker(170))
                 t.setItem(r, c, item)
+        t.setCurrentCell(next((r for r, (tid, _) in enumerate(self.timeline.rows) if tid == self.sel), -1), 0)
         t.setUpdatesEnabled(True)
         self.tabs.setTabText(1, say("tracks", n=len(self.timeline.rows)))
 
@@ -1014,8 +1034,35 @@ class Editor(QWidget):
         finally:
             QApplication.restoreOverrideCursor()
         if problem is not None:
-            QMessageBox.critical(self, say("failed"), str(problem))
+            QMessageBox.critical(self, say("failed"), explain(str(problem), text.language))
         return problem is None
+
+
+class Brief(QLabel):
+    """One line that ends with … where the room ends; the tool tip has all of it."""
+    def __init__(self):
+        super().__init__(objectName="muted")
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def paintEvent(self, _) -> None:
+        shown = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
+        self.setToolTip("" if shown == self.text() else self.text())
+        self.style().drawItemText(QPainter(self), self.rect(), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                                  self.palette(), self.isEnabled(), shown, self.foregroundRole())
+
+
+class Steady(QPushButton):
+    """As wide as the longest of its texts: what stands beside it does not move when the text changes."""
+    def __init__(self, texts: list[str]):
+        super().__init__(texts[0])
+        self.texts = texts
+
+    def sizeHint(self) -> QSize:
+        def wide(text):         # measured as the button itself does
+            return self.fontMetrics().size(Qt.TextFlag.TextShowMnemonic, text).width()
+        return super().sizeHint() + QSize(max(map(wide, self.texts)) - wide(self.text()), 0)
 
 
 def clock(seconds: float) -> str:

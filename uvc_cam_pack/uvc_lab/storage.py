@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
 import hashlib
@@ -19,7 +20,7 @@ import uuid
 import cv2
 import numpy as np
 
-from .config import AppConfig, geometry_override
+from .config import AppConfig, geometry_override, saves_whole_view
 
 
 def atomic_json(path: Path, value) -> None:
@@ -84,6 +85,8 @@ def estimate_storage(config: AppConfig, free_bytes: int | None = None) -> dict:
         w, h = (g.output_size if g.output_size else [cam.width, cam.height])
         area_fraction = sum(r.rect[2]*r.rect[3] for r in g.rois)
         cells = sum(r.rows*r.cols for r in g.rois)
+        if saves_whole_view(config):
+            w, h, area_fraction, cells = cam.width, cam.height, 1., 1
         frame_bytes = (cam.width*cam.height*3 if s.raw else 0)+(w*h*3*area_fraction if s.processed else 0)
         # Conservative image payload; no assumed compression savings for scientific data.
         frame_bytes = frame_bytes*1.05+cells*8192+4096
@@ -122,11 +125,14 @@ def file_hash(path: str | Path) -> str | None:
     return digest.hexdigest()
 
 
+FOLDER_WORDS = {"capture": "recording", "analysis": "tracking", "timelapse_video": "video"}
+
+
 class RunStore:
     def __init__(self, config: AppConfig, kind: str = "capture"):
         self.config = config
         safe = "".join(c if c.isalnum() or c in "_-" else "_" for c in config.experiment)[:60] or "experiment"
-        self.path = Path(config.storage.directory).resolve()/f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{safe}_{uuid.uuid4().hex[:8]}"
+        self.path = Path(config.storage.directory).resolve()/f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{safe}_{FOLDER_WORDS.get(kind, kind)}_{uuid.uuid4().hex[:8]}"
         self.path.mkdir(parents=True)
         config.save(self.path/"settings.json", redact=True)
         self.lock = threading.RLock()
@@ -329,13 +335,33 @@ def compact(record: dict, complete: bool) -> str:
     return json.dumps(record if complete else {k: v for k, v in record.items() if k not in BULKY}, ensure_ascii=False)[:32767]
 
 
-def export_excel(run_path: Path) -> Path:
+def single_values(detections: list[dict], fields: list[str]) -> list:
+    """One row of the FishTrack table. Images without the animal stay in the table as "lost"."""
+    owned = [d for d in detections if d.get("track_id") is not None] or [{}]
+    if owned[0].get("single"):
+        return [owned[0]["single"].get(k) for k in fields]
+    if not owned[0]:
+        return ["lost"]+[None]*(len(fields)-1)
+    x1, y1, x2, y2 = owned[0]["bbox"]           # drawn by hand in step 05
+    known = {"status": "corrected", "x_px": (x1+x2)/2, "y_px": (y1+y2)/2, "bbox_x": x1, "bbox_y": y1, "bbox_w": x2-x1, "bbox_h": y2-y1}
+    return [known.get(k) for k in fields]
+
+
+def trash(folder: Path) -> bool:
+    """Move a folder to the recycle bin. False: this drive has none."""
+    from PyQt6.QtCore import QFile
+    return QFile.moveToTrash(str(folder))[0]
+
+
+def export_excel(run_path: Path, tell=lambda share: None) -> Path:
+    """tell: is told now and then which share of the work is done."""
     from openpyxl import Workbook
     from openpyxl.chart import LineChart, Reference
     db = sqlite3.connect(run_path/"records.sqlite")
     # Outline points and complete records of a long video would be millions of rows that
     # no spreadsheet can use; records.sqlite always has them.
-    complete = db.execute("SELECT COUNT(*) FROM frames").fetchone()[0] <= COMPLETE_REPORT_IMAGES
+    images_total = db.execute("SELECT COUNT(*) FROM frames").fetchone()[0]
+    complete = images_total <= COMPLETE_REPORT_IMAGES
     book = Workbook(write_only=True)
     spots = book.create_sheet("Spots")
     frames = book.create_sheet("Frames")
@@ -358,7 +384,15 @@ def export_excel(run_path: Path) -> Path:
         "Keypoints": ["stream", "sequence", "unix_s", "object", "track_id", "model", "class", "index", "label", "x_px", "y_px", "confidence", "positive"],
         "Segments": ["stream", "sequence", "unix_s", "object", "track_id", "model", "class", "contour", "parent_contour", "vertex", "x_px", "y_px", "positive"],
     })
-    for key in ("Spots", "Keypoints", "Segments"):
+    try:
+        single = json.loads((run_path/"settings.json").read_text(encoding="utf-8"))["analysis"]["tracker"] == "single"
+    except (OSError, ValueError, KeyError, TypeError):
+        single = False
+    images = Counter()
+    if single:
+        from .single import FIELDS
+        headers["SingleObject"] = ["stream", "frame", "time_s", *FIELDS]
+    for key in ("Spots", "Keypoints", "Segments", *(["SingleObject"] if single else [])):
         sheets[key] = spots if key == "Spots" else book.create_sheet(key)
         sheets[key].append(headers[key])
         row_counts[key] = parts[key] = 1
@@ -382,8 +416,14 @@ def export_excel(run_path: Path) -> Path:
         sheets[key].append(["'"+x if isinstance(x, str) and x.startswith(("=", "+", "-", "@")) else x for x in row])
         row_counts[key] += 1
     try:
-        for stream, seq, ts, raw, processed, meta, ds, ts_data in db.execute("SELECT stream,sequence,timestamp,raw_path,processed_path,metadata,detections,tracks FROM frames ORDER BY id"):
+        rows = db.execute("SELECT stream,sequence,timestamp,raw_path,processed_path,metadata,detections,tracks FROM frames ORDER BY id")
+        for number, (stream, seq, ts, raw, processed, meta, ds, ts_data) in enumerate(rows):
+            if number % 50 == 0:
+                tell(.9*number/images_total)            # packing the finished file takes the rest
             append("Frames", [stream, seq, ts, raw, processed, compact(json.loads(meta), complete)])
+            if single:
+                images[stream] += 1
+                append("SingleObject", [stream, images[stream], json.loads(meta).get("elapsed_s", ts), *single_values(json.loads(ds), FIELDS)])
             for idx, det in enumerate(json.loads(ds)):
                 append("Detections", [stream, seq, ts, idx, det["label"], det["confidence"], *det["bbox"], det.get("area_px2"), det.get("area_um2"), compact(det, complete)])
                 track_id = det.get("track_id")
@@ -419,6 +459,7 @@ def export_excel(run_path: Path) -> Path:
             os.replace(temp, dest)
         finally:
             temp.unlink(missing_ok=True)
+        tell(1.)
         return dest
     finally:
         db.close()

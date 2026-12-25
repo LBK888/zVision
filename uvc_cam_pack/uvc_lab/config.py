@@ -61,6 +61,9 @@ class GeometryConfig:
 @dataclass
 class CaptureConfig:
     mode: str = "timelapse"
+    # What to save when the areas are divided into cells: whole (the complete image, the
+    # areas are applied by the analysis), cells (one file per cell) or ask (the window asks).
+    divided: str = "ask"
     interval_s: float = 600.0
     duration_s: float | None = 3600.0
     live: bool = True
@@ -108,7 +111,8 @@ class AnalysisConfig:
     fusion_iou: float = 0.3
     # hybrid: UKF, idtracker.ai and the fixed number together, best result per ROI.
     # "fixed" (0.3.0 settings) is what hybrid uses when idtracker.ai is not available.
-    tracker: str = "hybrid"  # hybrid, idtracker, ukf, sort, bytetrack, fixed
+    # single: one animal per ROI in front of a fixed camera, found without a model.
+    tracker: str = "hybrid"  # hybrid, idtracker, ukf, sort, bytetrack, single, fixed
     # Known number of animals, used by every tracker; 0 = unknown. Exceptions name
     # an ROI "plate_r01_c02" or just "r01_c02"; there, 0 means an empty ROI.
     animals_per_roi: int = 0
@@ -128,8 +132,8 @@ class AnalysisConfig:
     sequence_interval_s: float = 600.0
     pixel_size_um: float | None = None
     overlays: dict[str, bool] = field(default_factory=lambda: {
-        "boxes": True, "labels": True, "masks": True, "keypoints": True,
-        "trails": True, "velocity": False, "timestamp": True,
+        "boxes": True, "masks": True, "class": True, "confidence": True, "ids": True, "keypoints": True,
+        "trails": True, "trails_long": False, "velocity": False, "timestamp": True,     # long: twice trail_length
     })
     font_scale: float = 0.6
     line_width: int = 2
@@ -137,6 +141,12 @@ class AnalysisConfig:
     redraw_original: bool = False
     input_images: str = "processed"
     use_capture_geometry: bool = True
+    # Tracker "single". Sizes in pixels of the ROI, 0 = found automatically.
+    single_diameter_px: int = 0     # of a circle with the area of the animal
+    single_min_area_px2: int = 0
+    single_max_area_px2: int = 0
+    single_difference: int = 14     # smallest difference from the background, 1..180
+    single_samples: int = 25        # images the background is made of
 
 
 @dataclass
@@ -199,6 +209,14 @@ class AppConfig:
             values[key] = make(kind, section)
         ai = dict(values.get("analysis", {}))
         ai["models"] = [make(ModelConfig, x) for x in ai.get("models", [{}])]
+        if "overlays" in ai:
+            shown, usual = dict(ai["overlays"]), AnalysisConfig().overlays
+            if "labels" in shown:               # until 0.4.0 one choice for the three
+                together = shown.pop("labels")
+                shown = {"class": together, "confidence": together, "ids": together, **shown}
+            if set(shown)-set(usual):
+                raise ValueError(f"Unknown overlay fields: {sorted(set(shown)-set(usual))}")
+            ai["overlays"] = {key: bool(shown.get(key, value)) for key, value in usual.items()}
         values["analysis"] = make(AnalysisConfig, ai)
         obj = make(cls, values)
         obj.validate()
@@ -245,6 +263,7 @@ class AppConfig:
         for name in ["preview_fps", "queue_memory_mb", "max_frame_age_s"]:
             positive(getattr(self.capture, name), name)
         choice(self.capture.overflow, ["stop", "drop"], "overflow")
+        choice(self.capture.divided, ["ask", "whole", "cells"], "divided")
         positive(self.capture.min_free_gb, "min_free_gb", True)
         s = self.storage
         if not any([s.raw, s.processed, s.video]):
@@ -261,7 +280,7 @@ class AppConfig:
             validate_geometry(geometry_override(self.geometry, override))
         a = self.analysis
         choice(a.consensus, ["none", "temporal", "rotation"], "consensus")
-        choice(a.tracker, ["hybrid", "idtracker", "ukf", "sort", "bytetrack", "fixed"], "tracker")
+        choice(a.tracker, ["hybrid", "idtracker", "ukf", "sort", "bytetrack", "single", "fixed"], "tracker")
         choice(a.input_images, ["processed", "raw"], "input_images")
         for name in ["consensus_iou", "fusion_iou", "iou_threshold", "area_weight", "high_threshold", "low_threshold"]:
             unit(getattr(a, name), name)
@@ -274,11 +293,17 @@ class AppConfig:
         for name in ["imgsz", "max_age", "min_hits", "trail_length", "line_width"]:
             if not isinstance(getattr(a, name), int):
                 raise ValueError(f"{name} must be an integer")
+        for name, low, high in [("single_diameter_px", 0, 20000), ("single_min_area_px2", 0, 10**8), ("single_max_area_px2", 0, 10**8),
+                                ("single_difference", 1, 180), ("single_samples", 3, 101)]:
+            if not isinstance(getattr(a, name), int) or not low <= getattr(a, name) <= high:
+                raise ValueError(f"{name}: expected a whole number from {low} to {high}")
+        if a.single_max_area_px2 and a.single_min_area_px2 > a.single_max_area_px2:
+            raise ValueError("The smallest area must be below the largest area")
         counts = [a.animals_per_roi, *a.animals_by_roi.values()]
         if any(not isinstance(n, int) or n < 0 for n in counts):
             raise ValueError("Animals per ROI must be whole numbers >= 0")
         if a.tracker in ("fixed", "idtracker") and not any(counts):
-            raise ValueError(f"Tracker '{a.tracker}' needs the number of animals per ROI / 這個追蹤方式需要每個 ROI 的隻數")
+            raise ValueError(f"Tracker '{a.tracker}' needs the number of animals per ROI")
         for known in a.known_objects:
             if set(known) != {"stream", "frame", "bbox", "id"} or len(known["bbox"]) != 4 or not isinstance(known["id"], int) or known["id"] < 1:
                 raise ValueError("known_objects entries need stream, frame, bbox and a positive id")
@@ -345,6 +370,21 @@ def geometry_override(base: GeometryConfig, override: dict) -> GeometryConfig:
     values["per_camera"] = {}
     values["rois"] = [x if isinstance(x, ROI) else ROI(**x) for x in values["rois"]]
     return GeometryConfig(**values)
+
+
+def cells_of(g: GeometryConfig) -> int:
+    return sum(r.rows*r.cols for r in g.rois)
+
+
+def cell_names(g: GeometryConfig) -> list[str]:
+    return [r.name if r.rows*r.cols == 1 else f"{r.name}_r{row+1:02d}_c{col+1:02d}" for r in g.rois for row in range(r.rows) for col in range(r.cols)]
+
+
+def saves_whole_view(config: AppConfig) -> bool:
+    """The recording keeps the complete images; the analysis divides them. A single area is
+    always cropped right away, because then there is nothing left to decide."""
+    cameras = (geometry_override(config.geometry, config.geometry.per_camera.get(c.id, {})) for c in config.cameras)
+    return config.capture.divided == "whole" and any(cells_of(g) > 1 for g in cameras)
 
 
 def validate_geometry(g: GeometryConfig) -> None:

@@ -19,7 +19,9 @@ CLI stdout is a JSON object. Errors return exit status 1 and an error message. C
 
 ## Tracking
 
-`analysis.tracker` accepts `hybrid` (default), `idtracker`, `ukf`, `sort` and `bytetrack`. Set `animals_per_roi`, and `animals_by_roi` for wells that differ; IDs then stay 1 to N with every tracker. `fixed` from version 0.3 is still accepted.
+`analysis.tracker` accepts `hybrid` (default), `idtracker`, `ukf`, `sort`, `bytetrack` and `single`. Set `animals_per_roi`, and `animals_by_roi` for wells that differ; IDs then stay 1 to N with every tracker. `fixed` from version 0.3 is still accepted. `single` follows one animal per ROI in front of a fixed camera without a model; it needs at least 3 images.
+
+`analysis.overlays` chooses what the annotated video shows: `boxes`, `masks`, `class`, `confidence`, `ids`, `keypoints`, `trails`, `trails_long`, `velocity`, `timestamp`. Profiles with the former `labels` key still open.
 
 `hybrid` needs the number of animals, a video of at least 300 frames and the AI components to use idtracker.ai. Install the components once from the window, or set `ZVISION_LAB_ENGINE` to an existing environment. Expect one to ten minutes per ROI on a GPU. `summary.tracking` in `manifest.json` lists for every ROI which result was `chosen`, the quality measures of idtracker.ai, why it was skipped, and how many `differences` the other results have. The `candidates` table in `records.sqlite` holds every result.
 

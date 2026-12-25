@@ -26,6 +26,16 @@ def whole_frame(rois: list[ROI]) -> bool:
     return len(rois) == 1 and rois[0].rows == rois[0].cols == 1 and rois[0].shape == "rectangle" and list(rois[0].rect) == [0, 0, 1, 1]
 
 
+def cells_in(areas: list[ROI], w: float, h: float, prefix=""):
+    """(name, rectangle in image pixels, shape) of every cell."""
+    for roi in areas:
+        x, y, rw, rh = roi.rect
+        for r in range(roi.rows):
+            for c in range(roi.cols):
+                yield (prefix+cell_name(roi, r, c), [(x+rw*c/roi.cols)*w, (y+rh*r/roi.rows)*h, (x+rw*(c+1)/roi.cols)*w, (y+rh*(r+1)/roi.rows)*h],
+                       roi.shape)
+
+
 class Canvas(QWidget):
     areasChanged = pyqtSignal(object)           # new list of ROI
     areaSelected = pyqtSignal(int)
@@ -36,6 +46,7 @@ class Canvas(QWidget):
     alignmentChanged = pyqtSignal(object)       # four normalized points
     hovered = pyqtSignal(object)                # image pixel or None
     resized = pyqtSignal()
+    appeared = pyqtSignal()                     # there is an image now, or no longer
 
     def __init__(self):
         super().__init__()
@@ -48,6 +59,7 @@ class Canvas(QWidget):
         self.tool = SELECT
         self.enabled = True                     # areas and objects can be changed
         self.areas: list[ROI] = []              # empty: the image is a single, already cropped cell
+        self.prefix = ""                        # camera part of the cell names, if several cameras share the areas
         self.show_areas = True
         self.selected = -1
         self.counts = lambda name: None         # number of animals in a cell, or None
@@ -56,7 +68,9 @@ class Canvas(QWidget):
         self.chosen = -1
         self.points: list[list[float]] = []     # alignment corners, normalized
         self.line: tuple[QPointF, QPointF] | None = None
-        self.um_per_px: float | None = None
+        self.um_per_px: float | None = None     # of the camera or video, whatever size the preview has
+        self.reduced = 1.                       # camera pixels per pixel of the preview
+        self.show_scale = True
         self.grid = (1, 1)                      # cells of the next area that is drawn
         self.shape_name = "rectangle"
         self.scale, self.offset = 1., QPointF(0, 0)
@@ -67,9 +81,12 @@ class Canvas(QWidget):
     # ---------------------------------------------------------------- view
 
     def set_image(self, image: np.ndarray | None) -> None:
+        before = self.image is None
         if image is None:
             self.image, self.size_px = None, (0, 0)
             self.update()
+            if not before:
+                self.appeared.emit()
             return
         rgb = np.ascontiguousarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
         h, w = rgb.shape[:2]
@@ -78,6 +95,8 @@ class Canvas(QWidget):
         if changed or self._fitted:
             self.fit()
         self.update()
+        if before:
+            self.appeared.emit()
 
     def fit(self) -> None:
         w, h = self.size_px
@@ -119,14 +138,7 @@ class Canvas(QWidget):
         self.update()
 
     def cells(self):
-        """(name, rectangle in image pixels, shape) of every cell."""
-        w, h = self.size_px
-        for roi in self.areas:
-            x, y, rw, rh = roi.rect
-            for r in range(roi.rows):
-                for c in range(roi.cols):
-                    yield (cell_name(roi, r, c), [(x+rw*c/roi.cols)*w, (y+rh*r/roi.rows)*h, (x+rw*(c+1)/roi.cols)*w, (y+rh*(r+1)/roi.rows)*h],
-                           roi.shape)
+        return cells_in(self.areas, *self.size_px, self.prefix)
 
     def cell_at(self, x: float, y: float) -> str:
         for name, (x1, y1, x2, y2), shape in self.cells():
@@ -161,6 +173,7 @@ class Canvas(QWidget):
             p.drawEllipse(r) if d["kind"] == "area" and self.shape_name == "ellipse" and self.grid == (1, 1) else p.drawRect(r)
             if d["kind"] == "area":
                 self._grid_lines(p, r, *self.grid)
+                self._chip(p, r.bottomLeft()+QPointF(0, 5), self.size_text(d["rect"]), QColor(AMBER))
         if self.line:
             a, b = self.to_screen(self.line[0].x(), self.line[0].y()), self.to_screen(self.line[1].x(), self.line[1].y())
             for color, width in ((BACK, 5), (AMBER, 2)):
@@ -202,12 +215,23 @@ class Canvas(QWidget):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.setPen(QPen(QColor(AMBER), 1.2))
                 p.drawEllipse(r)
-            short = name[len(self.areas[0].name)+1:] if one_grid and "_r" in name else name
-            self._cell_chip(p, r, name, "" if plain else short)
+            short = name[len(self.prefix):]
+            short = short[len(self.areas[0].name)+1:] if one_grid and "_r" in short else short
+            self._cell_chip(p, r, name, "" if plain else short, "" if plain else self.size_text(box), "" if plain else self.size_text(box, False))
         if not self.areas:                          # a single tile that was cropped before
             self._cell_chip(p, QRectF(self.offset.x(), self.offset.y(), self.size_px[0]*self.scale, self.size_px[1]*self.scale), "", "")
 
-    def _cell_chip(self, p, r: QRectF, name: str, title: str) -> None:
+    def size_text(self, box, real=True) -> str:
+        """Size of a cell as it will be cropped, and its real size if the scale is known."""
+        x1, y1, x2, y2 = (round(v*self.reduced) for v in box)
+        w, h = x2-x1, y2-y1
+        text = f"{w} × {h} px"
+        if real and self.um_per_px:
+            a, b = w*self.um_per_px, h*self.um_per_px
+            text += f"  ·  {a/1000:.3g} × {b/1000:.3g} mm" if max(a, b) >= 1000 else f"  ·  {a:.3g} × {b:.3g} µm"
+        return text
+
+    def _cell_chip(self, p, r: QRectF, name: str, title: str, *sizes: str) -> None:
         count = self.counts(name)
         number = "" if count is None else f"× {count}"
         text = "   ".join(x for x in (title, number) if x)
@@ -216,9 +240,25 @@ class Canvas(QWidget):
             text = number
         if not text or p.fontMetrics().horizontalAdvance(text)+8 > r.width():
             return
-        self._chips.append((self._chip(p, r.topLeft()+QPointF(5, 5), text, QColor(AMBER)), name))
+        chip = self._chip(p, r.topLeft()+QPointF(5, 5), text, QColor(AMBER))
+        self._chips.append((chip, name))
+        # The size follows the name, or goes below it, or is left out in very small cells.
+        for size in sizes:
+            width = p.fontMetrics().horizontalAdvance(size)+12
+            if size and chip.right()+4+width <= r.right():
+                self._chip(p, chip.topRight()+QPointF(4, 0), size, QColor(INK))
+                break
+            if size and r.x()+5+width <= r.right() and r.height() > 90:
+                self._chip(p, chip.bottomLeft()+QPointF(0, 3), size, QColor(INK))
+                break
+
+    def outside(self, o: dict) -> bool:
+        """Not in any area, so it is neither shown nor counted."""
+        return bool(self.areas) and not o["roi"]
 
     def _paint_object(self, p, index: int, o: dict) -> None:
+        if self.outside(o):
+            return
         r, on = self.screen_rect(o["box"]), index == self.chosen
         color = QColor(AMBER) if o.get("id") else QColor(TEAL)
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -242,13 +282,14 @@ class Canvas(QWidget):
             self._chip(p, point+QPointF(10, -18), str(i+1), QColor(TEAL))
 
     def _paint_scale(self, p) -> None:
-        if not self.um_per_px:
+        if not self.um_per_px or not self.show_scale:
             return
-        limit = min(170., .3*self.width())*self.um_per_px/self.scale
+        shown = self.um_per_px*self.reduced/self.scale          # µm per screen pixel
+        limit = min(170., .3*self.width())*shown
         power = 10.**np.floor(np.log10(limit))
         length = next(m*power for m in (5, 2, 1) if m*power <= limit)
         text = f"{length/1000:g} mm" if length >= 1000 else f"{length:g} µm"
-        x, y, px = 18., self.height()-22., length/self.um_per_px*self.scale
+        x, y, px = 18., self.height()-22., length/shown
         p.fillRect(QRectF(x-8, y-24, max(px, 60)+16, 36), QColor(16, 32, 35, 190))
         p.setPen(QPen(QColor(INK), 3))
         p.drawLine(QPointF(x, y), QPointF(x+px, y))
@@ -284,7 +325,7 @@ class Canvas(QWidget):
 
     def _object_at(self, q: QPointF) -> int:
         inside = [(abs((b[2]-b[0])*(b[3]-b[1])), i) for i, b in enumerate(o["box"] for o in self.objects)
-                  if b[0]-3 <= q.x() <= b[2]+3 and b[1]-3 <= q.y() <= b[3]+3]
+                  if b[0]-3 <= q.x() <= b[2]+3 and b[1]-3 <= q.y() <= b[3]+3 and not self.outside(self.objects[i])]
         return min(inside)[1] if inside else -1
 
     def _area_at(self, pos: QPointF) -> int:

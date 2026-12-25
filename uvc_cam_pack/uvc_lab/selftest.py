@@ -5,7 +5,6 @@ from dataclasses import asdict
 import os
 from pathlib import Path
 import shutil
-import sqlite3
 import traceback
 
 
@@ -21,10 +20,11 @@ def run_self_test(directory: Path) -> int:
         from .analysis import YoloPipeline, fuse_models
         from .camera import DemoCamera
         from .config import AppConfig, CameraConfig, ModelConfig
-        from .runtime import camera_command, frozen, resources
+        from .runtime import camera_command, database, frozen
         from .storage import VideoSink, read_image, write_image
         from .ui import MainWindow
         import cv2
+        import numpy as np
 
         report["frozen"] = frozen()
         report["checks"]["ffmpeg"] = shutil.which("ffmpeg")
@@ -49,7 +49,7 @@ def run_self_test(directory: Path) -> int:
         config.capture.min_free_gb = 0
         session = CaptureSession(config)
         output = session.run()
-        with sqlite3.connect(output/"records.sqlite") as db:
+        with database(output/"records.sqlite") as db:
             count = db.execute("SELECT COUNT(*) FROM frames").fetchone()[0]
         if count < 2 or not (output/"report.xlsx").is_file():
             raise RuntimeError("Capture or Excel output failed")
@@ -104,18 +104,37 @@ def run_self_test(directory: Path) -> int:
         clip.close()
         config.capture.min_free_gb = 0
         config.analysis.animals_per_roi = max(1, len(objects))
+        dish = VideoSink(directory/"dish", config, (320, 240))
+        for i in range(20):
+            drawn = np.full((240, 320, 3), 200, np.uint8)
+            cv2.ellipse(drawn, (60+10*i, 120), (16, 7), 0, 0, 360, (40, 40, 40), -1)
+            dish.write(drawn, i/config.storage.video_fps)
+        dish.close()
+        without_model = AppConfig.from_dict(config.to_dict())
+        without_model.analysis.tracker, without_model.analysis.animals_per_roi = "single", 1
         worker = Worker()
         try:
             found = worker.request("detect", config=config.to_dict(), source=photos, frames=[0])
             run = Path(worker.request("analyze", config=config.to_dict(), source=photos))
             video = Path(worker.request("analyze", config=config.to_dict(), source=clip.video_path))
+            one = Path(worker.request("analyze", config=without_model.to_dict(), source=dish.video_path))
         finally:
             worker.close()
-        with sqlite3.connect(video/"records.sqlite") as db:
+        with database(video/"records.sqlite") as db:
             times = [t for t, in db.execute("SELECT timestamp FROM frames ORDER BY id")]
         if len(times) != 3 or not (video/"report.xlsx").is_file():
             raise RuntimeError(f"Video analysis failed: {times}")
         report["checks"]["video_analysis"] = {"frames": len(times), "timestamps": times}
+
+        # One animal without a model, and its way as a picture.
+        from .paths import Pictures, Style, ways_of
+        stream = runs.streams(one)[0]
+        (way,), = ways_of(one, stream).pieces.values()
+        if len(way) != 20 or abs(way[-1, 1]-way[0, 1]-190) > 6:
+            raise RuntimeError(f"Tracking without a model failed: {way.tolist()}")
+        picture, animals = Pictures().draw(one, stream, Style("time", "median", um_per_px=50., title="zVision Lab"))
+        write_image(directory/"paths.png", picture)
+        report["checks"]["tracking_without_model"] = {"images": len(way), "path_picture": [picture.shape[1], picture.shape[0]], "animals": animals}
         result, reader = runs.load(run, runs.streams(run)[0])
         reader.release()
         first = min(result.doc.tracks)
@@ -128,8 +147,34 @@ def run_self_test(directory: Path) -> int:
             raise RuntimeError("The correction was not stored")
         report["checks"]["analysis_process"] = {"detected": len(found["frames"][0]["objects"]), "device": found["device"], "tracker": result.chosen,
                                                 "tracks": len(again.doc.tracks)+1, "after_correction": len(again.doc.tracks)}
+
+        from . import engine
+        if engine.installed():
+            report["checks"]["training"] = short_training(directory, image, objects)
         report["ok"] = True
     except Exception:
         report["error"] = traceback.format_exc()
     atomic_json(directory/"self-test.json", report)
     return 0 if report["ok"] else 1
+
+
+def short_training(directory: Path, image, objects) -> dict:
+    """One epoch with the installed components, in a folder of its own."""
+    from . import training, training_report
+    from .augment import PRESETS
+    from .dataset import Dataset, Label
+    training.home = lambda: directory/"training"
+    data = Dataset(directory/"training"/"datasets"/"sample", "sample")
+    data.names = ["object"]
+    size = [image.shape[1], image.shape[0]]*2
+    for i in range(8):
+        labels = [Label(0, [float(v)/s for v, s in zip(d["bbox"], size)]) for d in objects]
+        data.add_image(image, labels, f"{i}.jpg").split = "train" if i < 6 else "val"
+    data.save()
+    settings = {"epochs": 1, "imgsz": 64, "batch": 2, "workers": 0, "device": "cpu"}
+    job = training.Training.create(data, "detect", "yolo26n.yaml", "", settings, PRESETS["from_above"], "sample", "yolo26n.yaml")
+    folder = job.run()
+    training_report.write_report(folder, "en")
+    if job.record["state"] != "completed" or not (folder/job.record["best"]).is_file():
+        raise RuntimeError("The training failed")
+    return {"epochs": len(job.record["epochs"]), "environment": job.record["environment"]}

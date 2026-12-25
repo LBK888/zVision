@@ -24,7 +24,7 @@ $env:PYINSTALLER_CONFIG_DIR = "$PWD\.cache\pyinstaller"
 .\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --workpath build/windows packaging/windows.spec
 ```
 
-Output: `dist/zVision-Lab-0.4.0-Windows-x64.exe`.
+Output: `dist/zVision-Lab-0.5.0-Windows-x64.exe`.
 The spec isolates DLL search paths from unrelated developer tools. Keep
 `--clean` when rebuilding after a change to native dependencies.
 
@@ -32,14 +32,16 @@ Use `Start-Process -Wait` for the windowed executable in scripts. Its explicit
 self-test writes a structured report and data to the chosen directory:
 
 ```powershell
-$exe = (Resolve-Path dist/zVision-Lab-0.4.0-Windows-x64.exe).Path
+$exe = (Resolve-Path dist/zVision-Lab-0.5.0-Windows-x64.exe).Path
 Start-Process -FilePath $exe -ArgumentList '--self-test', 'G:\uvc-release-test' -Wait -WindowStyle Hidden
 Get-Content G:\uvc-release-test\self-test.json
 ```
 
 It checks frozen camera-helper subprocesses, all three Qt languages, simulated
 acquisition, MP4/AVI, Excel, actual YOLO26 segmentation/pose fusion, photo and
-video analysis in the separate process, and a stored track correction. A passing
+video analysis in the separate process, tracking without a model, path pictures,
+and a stored track correction. If `ZVISION_LAB_ENGINE` names an environment with the
+AI components, it also trains a small model for one epoch. A passing
 report has `ok: true` and `frozen: true`. It does not validate physical cameras or
 motors.
 

@@ -48,6 +48,7 @@ def main():
     from .ui import MainWindow
     app = QApplication(sys.argv[:1])
     window = MainWindow(config)
+    sys.excepthook = window.unexpected
     window.show()
     window.start_services()
     sys.exit(app.exec())

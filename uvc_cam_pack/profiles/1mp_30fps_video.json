@@ -105,10 +105,13 @@
     "pixel_size_um": null,
     "overlays": {
       "boxes": true,
-      "labels": true,
       "masks": true,
+      "class": true,
+      "confidence": true,
+      "ids": true,
       "keypoints": true,
       "trails": true,
+      "trails_long": false,
       "velocity": false,
       "timestamp": true
     },

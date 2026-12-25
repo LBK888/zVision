@@ -35,6 +35,10 @@ def doc():
     return TrackDoc({1: track(range(0, 50)), 2: track(range(20, 80), y=300), 3: track(range(60, 90), x=112)})
 
 
+def issue(kind, tid, other=-1, frame=0):
+    return qc.Issue(kind, frame, tid, 0., 0., "", other=other)
+
+
 # -------------------------------------------------------------------- edits
 
 def test_cut_partitions_without_losing_boxes(doc):
@@ -361,5 +365,146 @@ def test_open_issue_stays_open_while_the_list_is_rebuilt(app, analysed):
         assert (opened.frame, editor.current_issue().frame) == (12, 26)
     finally:
         editor._saved_version = editor.doc.version
+        editor.close()
+        editor.deleteLater()
+
+
+# ------------------------------------------------------- order of the tracks
+
+def test_ids_that_share_a_problem_are_neighbours():
+    found = [issue("CROSSING", 1, 9), issue("DISAGREE", 9, 4), issue("LINK", 2, 7), issue("LINK", 7, 5), issue("GAP", 3), issue("GAP", 1)]
+    groups, alone, clean = qc.by_problem(list(range(1, 10)), found)
+    assert sorted(map(sorted, groups)) == [[1, 4, 9], [2, 5, 7]] and alone == [3] and clean == [6, 8]
+    for g in groups:
+        assert g[1] in (9, 7)                           # the one that shares a problem with both is in the middle
+    # Each track has two neighbours; the most important problems get them, the others stay in the group.
+    star = [issue("LINK", 1, 5), issue("DISAGREE", 1, 2), issue("CROSSING", 1, 3), issue("CROSSING", 1, 4, 9)]
+    (g,), alone, clean = qc.by_problem([1, 2, 3, 4, 5], star)
+    assert sorted(g) == [1, 2, 3, 4, 5] and {g[g.index(1)-1], g[g.index(1)+1]} == {2, 3} and not alone and not clean
+    # Problems of tracks that were merged or deleted meanwhile are ignored; a circle has an end.
+    assert qc.by_problem([1, 2], [issue("LINK", 1, 8), issue("LINK", 8, 2)]) == ([], [1], [2])
+    assert sorted(qc.by_problem([1, 2, 3], [issue("LINK", 1, 2), issue("LINK", 2, 3), issue("LINK", 3, 1)])[0][0]) == [1, 2, 3]
+
+
+def test_no_track_is_lost_or_doubled_by_grouping():
+    rng = np.random.default_rng(3)
+    for _ in range(200):
+        n = int(rng.integers(1, 25))
+        found = [issue(qc.KINDS[rng.integers(len(qc.KINDS))], int(a), int(b), int(f))
+                 for a, b, f in zip(rng.integers(1, n+4, 30), rng.integers(-1, n+4, 30), rng.integers(0, 99, 30))]
+        groups, alone, clean = qc.by_problem(list(range(1, n+1)), found)
+        assert sorted([t for g in groups for t in g]+alone+clean) == list(range(1, n+1)) and all(len(g) > 1 for g in groups)
+        together = {t: k for k, g in enumerate(groups) for t in g}
+        assert all(i.tid in together and i.other in together for i in found if i.tid != i.other and 1 <= min(i.tid, i.other) and max(i.tid, i.other) <= n)
+
+
+@pytest.fixture
+def timeline(app):
+    from uvc_lab.editor.timeline import RULER, LANE, Timeline
+    t = Timeline()
+    t.resize(700, RULER+4*LANE+t.horizontalScrollBar().sizeHint().height())
+    t.doc = TrackDoc({1: track(range(50, 60)), 2: track(range(0, 90)), 3: track(range(10, 95)), 4: track(range(5, 30)), 5: track(range(20, 40)), 6: track(range(61, 99))})
+    t.n = 100
+    t.show()
+    yield t
+    t.close()
+    t.deleteLater()
+
+
+def test_the_four_orders_of_the_timeline(timeline):
+    found = [issue("LINK", 1, 6, 60), issue("CROSSING", 2, 4, 12), issue("GAP", 5)]
+    shown = {}
+    for order in ("id", "problems", "start", "end"):
+        timeline.order = order
+        timeline.rebuild(found)
+        shown[order] = [t for t, _ in timeline.rows]
+    assert shown == {"id": [1, 2, 3, 4, 5, 6], "problems": [2, 4, 1, 6, 5, 3], "start": [2, 4, 3, 5, 1, 6], "end": [4, 5, 1, 2, 3, 6]}
+    timeline.order = "problems"
+    timeline.rebuild(found)
+    assert timeline.starts == {1, 5, 3}                 # a line above every group
+    # Wells stay together, whatever the order in them.
+    timeline.doc = TrackDoc({1: track([5, 6], x=900), 2: track([9]), 3: track([1], x=900), 4: track([2, 3, 4])})
+    timeline.doc.set_arenas([Arena(100, 100, 80, "W1"), Arena(900, 100, 80, "W2")])
+    for order, ids in (("id", [2, 4, 1, 3]), ("start", [4, 2, 3, 1]), ("end", [4, 2, 3, 1])):
+        timeline.order = order
+        timeline.rebuild([])
+        assert timeline.rows == [(t, "W1" if t in (2, 4) else "W2") for t in ids]
+
+
+def test_both_selected_lanes_are_marked_from_edge_to_edge(timeline):
+    from PyQt6.QtGui import QColor
+    from uvc_lab.editor.canvas import BG
+    from uvc_lab.editor.timeline import GUTTER, LANE, MARKED, RULER
+
+    def light(color):
+        parts = [v/255 for v in QColor(color).getRgb()[:3]]
+        r, g, b = (v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4 for v in parts)
+        return .2126*r+.7152*g+.0722*b+.05
+    timeline.rebuild([])
+    timeline.sel, timeline.partner, timeline.frame = 2, 4, 2
+    image = timeline.viewport().grab().toImage()
+    for tag, row in (("A", 1), ("B", 3)):
+        y = RULER+row*LANE+2                            # above the bars and the text
+        seen = [image.pixelColor(x, y).name() for x in range(image.width())]
+        lane, name = MARKED[tag]
+        assert set(seen[:34]+seen[GUTTER-2:GUTTER]+seen[GUTTER+30:-1]) == {lane} and set(seen[34:GUTTER-2]) == {name}
+        assert light(lane)/light(BG) > 2 and light(name)/light(BG) > 6
+    assert image.pixelColor(20, RULER+2*LANE+9).name() == BG
+
+
+def test_the_selected_track_keeps_its_place_when_the_order_changes(timeline):
+    from uvc_lab.editor.timeline import LANE
+    bar, found = timeline.verticalScrollBar(), [issue("LINK", 1, 6, 60)]
+    timeline.rebuild(found)
+    assert bar.maximum() == 2*LANE
+    timeline.sel = 4
+    bar.setValue(2*LANE)                                # ID 4 is on the second of four visible lanes
+    timeline.order = "start"
+    timeline.rebuild(found)                             # and now on the second of all
+    assert timeline._row_of(4)*LANE-bar.value() == LANE
+    timeline.reveal(2, 6)                               # the first and the last do not fit together: the first counts
+    assert bar.value() == 0
+    timeline.reveal(3, 6)                               # both fit
+    assert bar.value() == 2*LANE
+
+
+def test_the_order_button_goes_round_and_the_list_follows(app, analysed):
+    from PyQt6.QtWidgets import QPushButton
+    from uvc_lab.editor.window import Editor
+    editor = Editor()
+    editor.resize(1000, 700)
+    editor.show()
+    try:
+        button = editor.order_button
+        assert not button.isEnabled() and editor.foot.indexOf(button) < editor.foot.indexOf(editor.play_button)
+        assert editor.open_run(analysed)
+        app.processEvents()
+        editor.doc.trim_before(1, 10)
+        editor.doc.trim_after(3, 20)
+        editor.changed()
+        editor._refresh_issues()
+        editor.pick(3)
+        place, names = editor.play_button.x(), []
+        for ids in ([1, 2, 3], None, [2, 3, 1], [3, 1, 2], [1, 2, 3]):
+            names.append(button.text())
+            app.processEvents()
+            table = editor.track_table
+            listed = [int(table.item(r, 0).text()) for r in range(table.rowCount())]
+            assert listed == [t for t, _ in editor.timeline.rows] == (ids or listed) and listed[table.currentRow()] == 3
+            assert editor.play_button.x() == place
+            editor._open_track(0)                       # a click in the list opens the track that is written there
+            assert editor.sel == listed[0]
+            editor.pick(3)
+            button.click()
+        assert names == ["切換排序（ID）", "切換排序（問題分組）", "切換排序（出現時間）", "切換排序（結束時間）", "切換排序（ID）"]
+        assert QPushButton.sizeHint(button).width() <= button.width()
+        wide, least = editor.width(), editor.minimumSizeHint().width()
+        editor.say("long text "*60)                     # does not make the window wider
+        app.processEvents()
+        assert (editor.width(), editor.minimumSizeHint().width()) == (wide, least)
+        editor.message.grab()
+        assert editor.message.toolTip().startswith("long text")
+    finally:
+        editor._saved_version = editor.doc.version if editor.doc else None
         editor.close()
         editor.deleteLater()

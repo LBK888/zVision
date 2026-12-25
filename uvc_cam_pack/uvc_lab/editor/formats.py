@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import sqlite3
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +19,7 @@ import pandas as pd
 
 from .model import SOURCE_NAMES, TRACKER, Arena, Box, TrackDoc
 from .qc import assign_arena
+from ..runtime import database
 from .text import say
 
 PROJECT_SUFFIX = ".trackedit.json"
@@ -78,7 +78,7 @@ def uvc_streams(path: str) -> list[str]:
 
 
 def _ro(path):
-    return sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)
+    return database(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)
 
 
 def _read_uvc(path: Path, stream: str | None) -> pd.DataFrame:

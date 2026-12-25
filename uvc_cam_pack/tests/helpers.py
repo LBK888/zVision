@@ -34,17 +34,19 @@ def plate_video(path: Path, frames=40, fps=20.) -> Path:
 
 class DotPipeline:
     device = "cpu"
+    strength = .9           # confidence of every detection
+    colored = False         # find colored animals, like those of the simulated camera, instead of dark ones
 
     def __init__(self, config):
         self.config = config
         self.provenance = [{"test_double": True}]
 
     def infer(self, image, valid_mask=None):
-        dark = (cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) < 70).astype(np.uint8)
+        dark = (np.ptp(image.astype(int), 2) > 12 if self.colored else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) < 70).astype(np.uint8)
         found = []
         for x, y, w, h, area in cv2.connectedComponentsWithStats(dark)[2][1:].tolist():
-            if area > 30:
-                found.append({"label": "animal", "class_id": 0, "bbox": [float(x), float(y), float(x+w), float(y+h)], "confidence": .9,
+            if area > 30 and self.strength >= self.config.models[0].confidence:
+                found.append({"label": "animal", "class_id": 0, "bbox": [float(x), float(y), float(x+w), float(y+h)], "confidence": self.strength,
                               "model": "0", "positive": True, "area_px2": area})
         return [found]+[[] for _ in self.config.models[1:]]
 
@@ -98,3 +100,54 @@ class LocalWorker:
 
     def close(self):
         self.stop()
+
+
+def fish_pictures(count, camera="demo-1", start=0.):
+    """(image, objects) of wells of the simulated plate; an object is (class, outline, head, tail) in pixels."""
+    from uvc_lab.camera import DemoCamera
+    from uvc_lab.config import CameraConfig
+    camera = DemoCamera(CameraConfig(id=camera, source=camera, width=960, height=540, fps=30))
+    half = round(camera.pitch*.47)
+    for i in range(count):
+        well, seconds = i % 6, start+i*1.7
+        image = camera.plate.copy()
+        objects = []
+        for w, k, spine in camera.animals(seconds):
+            camera.draw_fish(image, spine, camera.COLORS[k])
+            if w == well:
+                along = np.gradient(spine, axis=0)
+                across = np.column_stack([-along[:, 1], along[:, 0]])/np.maximum(np.hypot(*along.T), 1e-6)[:, None]
+                width = camera.pitch*camera.LENGTH*.13*np.linspace(1, .25, len(spine))[:, None]
+                objects.append((k % 2, np.concatenate([spine+across*width, (spine-across*width)[::-1]]), spine[0], spine[-1]))
+        x0, y0 = (round(v)-half for v in camera.centers[well])
+        x0, y0 = max(0, x0), max(0, y0)
+        crop = image[y0:y0+2*half, x0:x0+2*half].copy()
+        yield crop, [(c, outline-(x0, y0), head-(x0, y0), tail-(x0, y0)) for c, outline, head, tail in objects]
+
+
+def roboflow_zip(path: Path, task="detect", count=12, names=("Good_Fish", "bad_Fish"), split=(.7, .2)) -> Path:
+    """A download as Roboflow makes it: data.yaml, <split>/images and <split>/labels."""
+    import zipfile
+    about = "train: ../train/images\nval: ../valid/images\ntest: ../test_moved/images\n\n"
+    if task == "pose":
+        about += "kpt_shape: [2, 3]\nflip_idx: [0, 1]\n"
+    about += f"nc: {len(names)}\nnames: {list(names)}\n\nroboflow:\n  workspace: lab\n  license: CC BY 4.0\n"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("data.yaml", about)
+        z.writestr("README.roboflow.txt", "Provided by a Roboflow user")
+        for i, (image, objects) in enumerate(fish_pictures(count)):
+            folder = "train" if i < split[0]*count else "valid" if i < sum(split)*count else "test_moved"
+            h, w = image.shape[:2]
+            lines = []
+            for c, outline, head, tail in objects:
+                (x1, y1), (x2, y2) = outline.min(0)/(w, h), outline.max(0)/(w, h)
+                values = [(x1+x2)/2, (y1+y2)/2, x2-x1, y2-y1]
+                if task == "segment":
+                    values = (outline/(w, h)).reshape(-1).tolist()
+                elif task == "pose":
+                    values += [head[0]/w, head[1]/h, 2, tail[0]/w, tail[1]/h, 2]
+                lines.append(" ".join([str(c), *(f"{v:.6f}" for v in values)]))
+            name = f"plate_mp4-{i:04d}_jpg.rf.{i:032x}"
+            z.writestr(f"{folder}/images/{name}.jpg", cv2.imencode(".jpg", image)[1].tobytes())
+            z.writestr(f"{folder}/labels/{name}.txt", "\n".join(lines))
+    return path

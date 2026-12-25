@@ -141,12 +141,76 @@ def enumerate_modes(config: CameraConfig) -> tuple[list[CameraMode], str]:
 
 
 class DemoCamera:
+    """A six-well plate on a light table with three small fish per well, each in a slightly different color.
+    The fish never touch, so there is no doubt about which one is which."""
+    COLORS = (40, 74, 132), (128, 78, 44), (50, 108, 60)        # brown, blue, green (BGR)
+    LENGTH = .085               # of a fish, as a share of the distance between wells
+    LIGHT = 222                 # of the well floor
+
     def __init__(self, config: CameraConfig):
         self.config = config
         self.index = 0
         self.deadline = time.monotonic()
         self.report = {"simulation": True, "width": config.width, "height": config.height, "fps": config.fps,
                        "fourcc": config.fourcc, "controls": {}, "warnings": []}
+        self.phase = sum(map(ord, config.id))*.7                # every camera shows something else
+        w, h = config.width, config.height
+        self.pitch = min(.94*w/3, .92*h/2)                      # wells are as far apart across as down, like in real plates
+        self.centers = [(w/2+(c-1)*self.pitch, h/2+(r-.5)*self.pitch) for r in range(2) for c in range(3)]
+        self.plate = self.draw_plate()
+
+    def draw_plate(self):
+        w, h, pitch, light = self.config.width, self.config.height, self.pitch, self.LIGHT
+        image = np.full((h, w, 3), light-66, np.uint8)
+        left, top = round(w/2-1.5*pitch), round(h/2-pitch)
+        cv2.rectangle(image, (left, top), (w-left, h-top), (light-38,)*3, -1)
+        for x, y in self.centers:
+            center = round(x), round(y)
+            for radius, shade in ((.44, light-14), (.415, light-34), (.375, light)):        # rim, wall and floor
+                cv2.circle(image, center, round(pitch*radius), (shade,)*3, -1, cv2.LINE_AA)
+            cv2.circle(image, center, round(pitch*.44), (light-120,)*3, max(1, round(pitch*.008)), cv2.LINE_AA)
+        image = cv2.GaussianBlur(image, (0, 0), max(.6, pitch*.0025)).astype(np.float32)
+        image += np.linspace(-9, 9, w, dtype=np.float32)[None, :, None]                     # uneven light and a little grain
+        image += np.random.default_rng(1).normal(0, 1.6, (h, w, 1)).astype(np.float32)
+        return np.clip(image, 0, 255).astype(np.uint8)
+
+    def animals(self, seconds):
+        """(well, number, spine from head to tail in pixels) of every fish."""
+        for well, (cx, cy) in enumerate(self.centers):
+            for k in range(3):
+                shift = self.phase+1.7*well+2.3*k
+                turn = (1 if well % 2 else -1)
+
+                def place(t):
+                    angle = turn*.32*t+2*np.pi*k/3+.38*np.sin(.41*t+shift)
+                    r = self.pitch*(.22+.085*np.sin(.53*t+shift))
+                    return np.array([cx+r*np.cos(angle), cy+r*np.sin(angle)])
+                head, before = place(seconds), place(seconds-.05)
+                along = (before-head)/max(1e-9, np.hypot(*(before-head)))
+                across = np.array([-along[1], along[0]])
+                s = np.linspace(0, 1, 12)[:, None]
+                beat = .12*s**2*np.sin(9*seconds+shift-4*s)     # the tail beats
+                yield well, k, head+self.pitch*self.LENGTH*(s*along+beat*across)
+
+    def draw_fish(self, image, spine, color):
+        """Two dark eyes, a tinted body and a thin, almost transparent tail. Drawn four times larger, then reduced."""
+        length, zoom = self.pitch*self.LENGTH, 4
+        x0, y0 = np.floor(spine.min(0)-.15*length-2).astype(int)
+        x1, y1 = np.ceil(spine.max(0)+.15*length+2).astype(int)
+        patch = image[y0:y1, x0:x1]
+        large = cv2.resize(patch, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_NEAREST)
+        points = (spine-(x0, y0))*zoom
+        for i in reversed(range(len(points)-1)):
+            part = i/(len(points)-1)
+            solid, width = (.72, .13-.10*part) if part < .4 else (.5-.32*part, .055-.03*part)
+            shade = tuple(round(solid*c+(1-solid)*self.LIGHT) for c in color)
+            cv2.line(large, np.round(points[i]).astype(int).tolist(), np.round(points[i+1]).astype(int).tolist(), shade,
+                     max(1, round(width*length*zoom)), cv2.LINE_AA)
+        along = (points[1]-points[0])/max(1e-9, np.hypot(*(points[1]-points[0])))
+        for side in (-1, 1):
+            eye = points[0]+length*zoom*(.03*along+side*.075*np.array([-along[1], along[0]]))
+            cv2.circle(large, np.round(eye).astype(int).tolist(), max(1, round(.05*length*zoom)), (22, 24, 24), -1, cv2.LINE_AA)
+        patch[:] = cv2.resize(large, (x1-x0, y1-y0), interpolation=cv2.INTER_AREA)
 
     def read(self):
         wait = self.deadline-time.monotonic()
@@ -154,17 +218,12 @@ class DemoCamera:
             time.sleep(wait)
         self.deadline = max(self.deadline+1/self.config.fps, time.monotonic())
         self.index += 1
-        h, w = self.config.height, self.config.width
-        image = np.full((h, w, 3), (42, 48, 43), np.uint8)
-        for r in range(2):
-            for c in range(3):
-                center = (int((c+.5)*w/3), int((r+.5)*h/2))
-                cv2.circle(image, center, int(min(w/3, h/2)*.36), (130, 143, 125), 2)
-                angle = self.index*.05+(r*3+c)
-                p = (center[0]+int(np.sin(angle)*w/32), center[1]+int(np.cos(angle)*h/25))
-                cv2.ellipse(image, p, (max(3, w//65), max(2, h//65)), self.index*3, 0, 360, (90, 184, 180), -1)
-        cv2.putText(image, f"SIMULATION / {self.config.id} / {self.index}", (20, 35), cv2.FONT_HERSHEY_SIMPLEX,
-                    .7, (210, 225, 215), 1, cv2.LINE_AA)
+        image = self.plate.copy()
+        for _, k, spine in self.animals(self.index/self.config.fps):
+            self.draw_fish(image, spine, self.COLORS[k])
+        size = max(.35, self.config.height/1500)
+        cv2.putText(image, f"SIMULATION / {self.config.id} / {self.index}", (round(12*size), round(26*size)), cv2.FONT_HERSHEY_SIMPLEX,
+                    size, (60, 66, 62), max(1, round(size)), cv2.LINE_AA)
         return True, image
 
     def release(self):
