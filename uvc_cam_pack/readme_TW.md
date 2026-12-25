@@ -12,7 +12,7 @@ zVision Lab 在 0.3 版以前叫做 **UVC Lab**，取代已停止維護的 `yolo
 
 ## Windows 直接下載
 
-到[發布頁](https://github.com/LBK888/zVision/releases/tag/zvision-lab-v0.5.0)下載 **`zVision-Lab-0.5.0-Windows-x64.exe`** 後直接執行，不需安裝 Python 或 FFmpeg。程式啟動時會先解壓縮，第一次請稍等。
+到[發布頁](https://github.com/LBK888/zVision/releases/tag/zvision-lab-v0.5.1)下載 **`zVision-Lab-0.5.1-Windows-x64.exe`** 後直接執行，不需安裝 Python 或 FFmpeg。程式啟動時會先解壓縮，第一次請稍等。
 
 下載後預設用 CPU 運算。要使用顯示卡與 idtracker.ai，請在**「設定與工具」→「AI 元件」**安裝一次：會下載約 3 GB，安裝過程需要 12 GB 可用空間，不會更動電腦上其他的 Python。NVIDIA GPU 與 Intel NPU 都要裝好元件才能選用。
 

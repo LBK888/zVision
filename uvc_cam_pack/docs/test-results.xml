@@ -1,98 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
-<testsuites name="zVision Lab 0.5.0">
-  <testsuite name="part1" errors="0" failures="0" skipped="0" tests="15" time="25.082" timestamp="2026-12-25T13:17:35.742136+08:00">
-    <testcase classname="tests.test_ui_training" name="test_a_dropped_package_is_shown_and_stored" time="0.612" />
-    <testcase classname="tests.test_ui_training" name="test_labels_are_drawn_changed_and_taken_back" time="0.444" />
-    <testcase classname="tests.test_ui_training" name="test_keypoints_of_a_pose_set" time="0.411" />
-    <testcase classname="tests.test_ui_training" name="test_images_classes_and_division" time="0.414" />
-    <testcase classname="tests.test_ui_training" name="test_a_failed_or_stopped_import_leaves_nothing_behind" time="0.812" />
-    <testcase classname="tests.test_ui_training" name="test_objects_of_step_04_and_tracking_results_become_labels" time="4.428" />
-    <testcase classname="tests.test_ui_training" name="test_changes_follow_the_cards" time="0.862" />
-    <testcase classname="tests.test_ui_training" name="test_models_and_settings" time="0.416" />
-    <testcase classname="tests.test_ui_training" name="test_training_from_the_window" time="12.544" />
-    <testcase classname="tests.test_ui_training" name="test_closing_asks_before_a_training_is_lost" time="0.349" />
-    <testcase classname="tests.test_ui_training" name="test_charts_show_the_highest_score" time="0.174" />
+<testsuites name="zVision Lab 0.5.1">
+  <testsuite name="part1" errors="0" failures="0" skipped="0" tests="15" time="35.728" timestamp="2026-12-25T21:09:23.087320+08:00">
+    <testcase classname="tests.test_ui_training" name="test_a_dropped_package_is_shown_and_stored" time="3.785" />
+    <testcase classname="tests.test_ui_training" name="test_labels_are_drawn_changed_and_taken_back" time="0.492" />
+    <testcase classname="tests.test_ui_training" name="test_keypoints_of_a_pose_set" time="0.461" />
+    <testcase classname="tests.test_ui_training" name="test_images_classes_and_division" time="0.527" />
+    <testcase classname="tests.test_ui_training" name="test_a_failed_or_stopped_import_leaves_nothing_behind" time="0.833" />
+    <testcase classname="tests.test_ui_training" name="test_objects_of_step_04_and_tracking_results_become_labels" time="5.282" />
+    <testcase classname="tests.test_ui_training" name="test_changes_follow_the_cards" time="0.941" />
+    <testcase classname="tests.test_ui_training" name="test_models_and_settings" time="0.470" />
+    <testcase classname="tests.test_ui_training" name="test_training_from_the_window" time="13.398" />
+    <testcase classname="tests.test_ui_training" name="test_closing_asks_before_a_training_is_lost" time="0.417" />
+    <testcase classname="tests.test_ui_training" name="test_charts_show_the_highest_score" time="0.256" />
     <testcase classname="tests.test_ui_training" name="test_new_sets_have_readable_names" time="0.000" />
-    <testcase classname="tests.test_ui_training" name="test_every_page_of_step_08_fits[zh_TW]" time="0.640" />
-    <testcase classname="tests.test_ui_training" name="test_every_page_of_step_08_fits[en]" time="0.624" />
-    <testcase classname="tests.test_ui_training" name="test_every_page_of_step_08_fits[ja]" time="0.653" />
+    <testcase classname="tests.test_ui_training" name="test_every_page_of_step_08_fits[zh_TW]" time="0.748" />
+    <testcase classname="tests.test_ui_training" name="test_every_page_of_step_08_fits[en]" time="0.673" />
+    <testcase classname="tests.test_ui_training" name="test_every_page_of_step_08_fits[ja]" time="0.719" />
   </testsuite>
-  <testsuite name="part2" errors="0" failures="0" skipped="0" tests="5" time="27.924" timestamp="2026-12-25T13:17:35.778562+08:00">
-    <testcase classname="tests.test_ui" name="test_the_simulated_plate" time="1.980" />
-    <testcase classname="tests.test_ui" name="test_the_whole_way_with_the_simulated_camera[record_whole]" time="10.736" />
-    <testcase classname="tests.test_ui" name="test_the_whole_way_with_the_simulated_camera[record_cells]" time="7.788" />
-    <testcase classname="tests.test_ui" name="test_a_recorded_video_with_fewer_frames_than_the_camera_can_be_used" time="4.927" />
-    <testcase classname="tests.test_ui" name="test_the_live_view_makes_room_for_other_work" time="0.732" />
+  <testsuite name="part2" errors="0" failures="0" skipped="0" tests="5" time="37.766" timestamp="2026-12-25T21:09:23.108972+08:00">
+    <testcase classname="tests.test_ui" name="test_the_simulated_plate" time="2.542" />
+    <testcase classname="tests.test_ui" name="test_the_whole_way_with_the_simulated_camera[record_whole]" time="13.531" />
+    <testcase classname="tests.test_ui" name="test_the_whole_way_with_the_simulated_camera[record_cells]" time="8.825" />
+    <testcase classname="tests.test_ui" name="test_a_recorded_video_with_fewer_frames_than_the_camera_can_be_used" time="5.314" />
+    <testcase classname="tests.test_ui" name="test_the_live_view_makes_room_for_other_work" time="0.840" />
   </testsuite>
-  <testsuite name="part3" errors="0" failures="0" skipped="0" tests="9" time="12.721" timestamp="2026-12-25T13:17:35.792392+08:00">
-    <testcase classname="tests.test_ui" name="test_every_page_fits_its_panel_and_folds_can_be_closed[zh_TW]" time="2.731" />
-    <testcase classname="tests.test_ui" name="test_every_page_fits_its_panel_and_folds_can_be_closed[en]" time="2.898" />
-    <testcase classname="tests.test_ui" name="test_every_page_fits_its_panel_and_folds_can_be_closed[ja]" time="2.692" />
-    <testcase classname="tests.test_ui" name="test_the_real_question_about_divided_areas[0]" time="0.399" />
-    <testcase classname="tests.test_ui" name="test_the_real_question_about_divided_areas[1]" time="0.345" />
-    <testcase classname="tests.test_ui" name="test_the_real_question_about_divided_areas[2]" time="0.312" />
-    <testcase classname="tests.test_ui" name="test_no_tool_shrinks_to_dots_in_a_small_window[zh_TW]" time="0.529" />
-    <testcase classname="tests.test_ui" name="test_no_tool_shrinks_to_dots_in_a_small_window[en]" time="0.502" />
-    <testcase classname="tests.test_ui" name="test_no_tool_shrinks_to_dots_in_a_small_window[ja]" time="0.547" />
+  <testsuite name="part3" errors="0" failures="0" skipped="0" tests="9" time="26.014" timestamp="2026-12-25T21:09:23.116545+08:00">
+    <testcase classname="tests.test_ui" name="test_every_page_fits_its_panel_and_folds_can_be_closed[zh_TW]" time="11.531" />
+    <testcase classname="tests.test_ui" name="test_every_page_fits_its_panel_and_folds_can_be_closed[en]" time="2.698" />
+    <testcase classname="tests.test_ui" name="test_every_page_fits_its_panel_and_folds_can_be_closed[ja]" time="2.691" />
+    <testcase classname="tests.test_ui" name="test_the_real_question_about_divided_areas[0]" time="0.345" />
+    <testcase classname="tests.test_ui" name="test_the_real_question_about_divided_areas[1]" time="0.333" />
+    <testcase classname="tests.test_ui" name="test_the_real_question_about_divided_areas[2]" time="0.294" />
+    <testcase classname="tests.test_ui" name="test_no_tool_shrinks_to_dots_in_a_small_window[zh_TW]" time="0.452" />
+    <testcase classname="tests.test_ui" name="test_no_tool_shrinks_to_dots_in_a_small_window[en]" time="0.442" />
+    <testcase classname="tests.test_ui" name="test_no_tool_shrinks_to_dots_in_a_small_window[ja]" time="0.519" />
   </testsuite>
-  <testsuite name="part4" errors="0" failures="0" skipped="0" tests="8" time="18.507" timestamp="2026-12-25T13:17:35.809742+08:00">
-    <testcase classname="tests.test_ui" name="test_stopping_and_failing_analyses_leave_the_program_usable" time="1.164" />
-    <testcase classname="tests.test_ui" name="test_start_with_the_camera_then_record_then_analyse" time="4.485" />
-    <testcase classname="tests.test_ui" name="test_start_with_results" time="2.558" />
-    <testcase classname="tests.test_ui" name="test_a_result_opened_first_hides_the_start_menu" time="1.008" />
-    <testcase classname="tests.test_ui" name="test_deleting_a_result" time="1.674" />
-    <testcase classname="tests.test_ui" name="test_deleting_a_recording_that_was_analysed" time="1.325" />
-    <testcase classname="tests.test_ui" name="test_stopping_the_tracking_explains_what_is_missing" time="3.295" />
-    <testcase classname="tests.test_ui" name="test_start_with_the_editor" time="1.228" />
+  <testsuite name="part4" errors="0" failures="0" skipped="0" tests="8" time="28.852" timestamp="2026-12-25T21:09:23.123746+08:00">
+    <testcase classname="tests.test_ui" name="test_stopping_and_failing_analyses_leave_the_program_usable" time="4.401" />
+    <testcase classname="tests.test_ui" name="test_start_with_the_camera_then_record_then_analyse" time="5.380" />
+    <testcase classname="tests.test_ui" name="test_start_with_results" time="2.718" />
+    <testcase classname="tests.test_ui" name="test_a_result_opened_first_hides_the_start_menu" time="1.124" />
+    <testcase classname="tests.test_ui" name="test_deleting_a_result" time="1.668" />
+    <testcase classname="tests.test_ui" name="test_deleting_a_recording_that_was_analysed" time="1.536" />
+    <testcase classname="tests.test_ui" name="test_stopping_the_tracking_explains_what_is_missing" time="3.894" />
+    <testcase classname="tests.test_ui" name="test_start_with_the_editor" time="1.430" />
   </testsuite>
-  <testsuite name="part5" errors="0" failures="0" skipped="0" tests="33" time="18.895" timestamp="2026-12-25T13:17:35.812107+08:00">
-    <testcase classname="tests.test_ui" name="test_translations_cover_all_product_strings" time="0.004" />
-    <testcase classname="tests.test_ui" name="test_every_step_opens_empty_and_configuration_is_roundtrippable[zh_TW]" time="0.412" />
-    <testcase classname="tests.test_ui" name="test_every_step_opens_empty_and_configuration_is_roundtrippable[en]" time="0.293" />
-    <testcase classname="tests.test_ui" name="test_every_step_opens_empty_and_configuration_is_roundtrippable[ja]" time="0.399" />
-    <testcase classname="tests.test_ui" name="test_settings_survive_saving_loading_and_language_change" time="1.118" />
-    <testcase classname="tests.test_ui" name="test_camera_geometry_override_survives_load_and_language_change" time="0.736" />
-    <testcase classname="tests.test_ui" name="test_number_of_animals_is_one_setting_for_all_trackers" time="0.400" />
-    <testcase classname="tests.test_ui" name="test_settings_of_version_0_3_with_fixed_number_open_as_hybrid" time="0.413" />
-    <testcase classname="tests.test_ui" name="test_analyse_a_dropped_video_check_and_correct_it" time="4.721" />
-    <testcase classname="tests.test_ui" name="test_photo_interval_comes_from_the_files_and_is_never_zero" time="0.657" />
-    <testcase classname="tests.test_ui" name="test_areas_are_drawn_divided_renamed_and_deleted_on_the_image" time="0.302" />
-    <testcase classname="tests.test_ui" name="test_scale_and_straightening_are_set_on_the_image" time="0.299" />
-    <testcase classname="tests.test_ui" name="test_counts_are_edited_per_cell" time="0.448" />
-    <testcase classname="tests.test_ui" name="test_detected_objects_are_drawn_and_can_be_visited" time="0.570" />
-    <testcase classname="tests.test_ui" name="test_nothing_detected_is_said_clearly" time="0.641" />
-    <testcase classname="tests.test_ui" name="test_a_damaged_model_is_explained" time="0.281" />
-    <testcase classname="tests.test_ui" name="test_objects_marked_before_the_areas_are_counted_per_cell" time="0.517" />
-    <testcase classname="tests.test_ui" name="test_typed_numbers_are_kept_when_areas_change" time="0.256" />
-    <testcase classname="tests.test_ui" name="test_the_wheel_never_changes_a_setting" time="0.311" />
-    <testcase classname="tests.test_ui" name="test_cells_show_their_size" time="0.266" />
-    <testcase classname="tests.test_ui" name="test_editor_keys_do_not_reach_other_steps" time="1.156" />
-    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[0]" time="0.284" />
-    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[1]" time="0.239" />
-    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[2]" time="0.226" />
-    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[3]" time="0.247" />
-    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[4]" time="0.249" />
-    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[5]" time="0.247" />
-    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[6]" time="0.250" />
-    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[7]" time="0.229" />
-    <testcase classname="tests.test_ui" name="test_unknown_files_are_explained" time="0.168" />
-    <testcase classname="tests.test_ui" name="test_device_menu_prefers_the_gpu_and_explains_missing_components" time="0.293" />
-    <testcase classname="tests.test_ui" name="test_online_models_download_from_the_menu" time="0.259" />
-    <testcase classname="tests.test_ui" name="test_update_button_appears_only_for_a_new_version" time="0.220" />
+  <testsuite name="part5" errors="0" failures="0" skipped="0" tests="33" time="27.946" timestamp="2026-12-25T21:09:23.148437+08:00">
+    <testcase classname="tests.test_ui" name="test_translations_cover_all_product_strings" time="0.002" />
+    <testcase classname="tests.test_ui" name="test_every_step_opens_empty_and_configuration_is_roundtrippable[zh_TW]" time="3.477" />
+    <testcase classname="tests.test_ui" name="test_every_step_opens_empty_and_configuration_is_roundtrippable[en]" time="0.304" />
+    <testcase classname="tests.test_ui" name="test_every_step_opens_empty_and_configuration_is_roundtrippable[ja]" time="0.376" />
+    <testcase classname="tests.test_ui" name="test_settings_survive_saving_loading_and_language_change" time="1.110" />
+    <testcase classname="tests.test_ui" name="test_camera_geometry_override_survives_load_and_language_change" time="0.590" />
+    <testcase classname="tests.test_ui" name="test_number_of_animals_is_one_setting_for_all_trackers" time="0.318" />
+    <testcase classname="tests.test_ui" name="test_settings_of_version_0_3_with_fixed_number_open_as_hybrid" time="0.343" />
+    <testcase classname="tests.test_ui" name="test_analyse_a_dropped_video_check_and_correct_it" time="5.311" />
+    <testcase classname="tests.test_ui" name="test_photo_interval_comes_from_the_files_and_is_never_zero" time="0.800" />
+    <testcase classname="tests.test_ui" name="test_areas_are_drawn_divided_renamed_and_deleted_on_the_image" time="0.336" />
+    <testcase classname="tests.test_ui" name="test_scale_and_straightening_are_set_on_the_image" time="0.325" />
+    <testcase classname="tests.test_ui" name="test_counts_are_edited_per_cell" time="0.460" />
+    <testcase classname="tests.test_ui" name="test_detected_objects_are_drawn_and_can_be_visited" time="0.569" />
+    <testcase classname="tests.test_ui" name="test_nothing_detected_is_said_clearly" time="0.660" />
+    <testcase classname="tests.test_ui" name="test_a_damaged_model_is_explained" time="0.348" />
+    <testcase classname="tests.test_ui" name="test_objects_marked_before_the_areas_are_counted_per_cell" time="0.590" />
+    <testcase classname="tests.test_ui" name="test_typed_numbers_are_kept_when_areas_change" time="0.330" />
+    <testcase classname="tests.test_ui" name="test_the_wheel_never_changes_a_setting" time="0.284" />
+    <testcase classname="tests.test_ui" name="test_cells_show_their_size" time="0.277" />
+    <testcase classname="tests.test_ui" name="test_editor_keys_do_not_reach_other_steps" time="1.134" />
+    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[0]" time="0.253" />
+    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[1]" time="0.291" />
+    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[2]" time="0.275" />
+    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[3]" time="0.276" />
+    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[4]" time="0.319" />
+    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[5]" time="0.341" />
+    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[6]" time="0.245" />
+    <testcase classname="tests.test_ui" name="test_files_can_be_dropped_on_any_step_and_field[7]" time="0.254" />
+    <testcase classname="tests.test_ui" name="test_unknown_files_are_explained" time="0.184" />
+    <testcase classname="tests.test_ui" name="test_device_menu_prefers_the_gpu_and_explains_missing_components" time="0.319" />
+    <testcase classname="tests.test_ui" name="test_online_models_download_from_the_menu" time="0.287" />
+    <testcase classname="tests.test_ui" name="test_update_button_appears_only_for_a_new_version" time="0.268" />
   </testsuite>
-  <testsuite name="part6" errors="0" failures="0" skipped="0" tests="123" time="39.972" timestamp="2026-12-25T13:17:35.820850+08:00">
-    <testcase classname="tests.test_scientific_core" name="test_config_roundtrip_and_reject_mistyped_fields" time="0.024" />
+  <testsuite name="part6" errors="0" failures="0" skipped="0" tests="123" time="52.810" timestamp="2026-12-25T21:09:23.163659+08:00">
+    <testcase classname="tests.test_scientific_core" name="test_config_roundtrip_and_reject_mistyped_fields" time="0.034" />
     <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;0]" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;1]" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;2]" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;3]" time="0.001" />
+    <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;3]" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;4]" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;5]" time="0.000" />
+    <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;5]" time="0.002" />
     <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;6]" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_invalid_scientific_configuration[&lt;lambda&gt;7]" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_sigma_points_reconstruct_correlated_covariance" time="0.001" />
-    <testcase classname="tests.test_scientific_core" name="test_tracker_timestamp_units_and_isolation[ukf]" time="0.002" />
-    <testcase classname="tests.test_scientific_core" name="test_tracker_timestamp_units_and_isolation[sort]" time="0.001" />
+    <testcase classname="tests.test_scientific_core" name="test_sigma_points_reconstruct_correlated_covariance" time="0.005" />
+    <testcase classname="tests.test_scientific_core" name="test_tracker_timestamp_units_and_isolation[ukf]" time="0.025" />
+    <testcase classname="tests.test_scientific_core" name="test_tracker_timestamp_units_and_isolation[sort]" time="0.019" />
     <testcase classname="tests.test_scientific_core" name="test_tracker_timestamp_units_and_isolation[bytetrack]" time="0.001" />
     <testcase classname="tests.test_scientific_core" name="test_only_near_overlapping_boxes_are_linked[box0-moved0-True-ukf]" time="0.001" />
     <testcase classname="tests.test_scientific_core" name="test_only_near_overlapping_boxes_are_linked[box0-moved0-True-sort]" time="0.001" />
@@ -109,199 +109,200 @@
     <testcase classname="tests.test_scientific_core" name="test_fixed_number_keeps_ids_through_a_dart_beyond_the_distance_limit" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_fixed_number_far_box_cannot_shift_the_ids_of_others" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_hidden_animal_returns_with_its_id_and_never_takes_a_visible_ones_box" time="0.001" />
-    <testcase classname="tests.test_scientific_core" name="test_fixed_number_ignores_label_flicker_duplicates_and_extra_boxes" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_animals_not_seen_at_the_start_get_their_own_id" time="0.000" />
+    <testcase classname="tests.test_scientific_core" name="test_fixed_number_ignores_label_flicker_duplicates_and_extra_boxes" time="0.001" />
+    <testcase classname="tests.test_scientific_core" name="test_animals_not_seen_at_the_start_get_their_own_id" time="0.001" />
     <testcase classname="tests.test_scientific_core" name="test_number_of_animals_can_differ_between_wells" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_box_on_part_of_an_animal_is_not_a_second_animal" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_fixed_number_must_be_configured" time="0.012" />
+    <testcase classname="tests.test_scientific_core" name="test_fixed_number_must_be_configured" time="0.051" />
     <testcase classname="tests.test_scientific_core" name="test_missing_observation_not_counted_as_detection" time="0.001" />
     <testcase classname="tests.test_scientific_core" name="test_consensus_needs_same_object_and_distinct_views" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_temporal_center_miss_is_inferred_not_measured_area" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_temporal_boundary_never_duplicates_an_image" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_rotation_inverse_non_square_box_mask_pose[90]" time="0.001" />
-    <testcase classname="tests.test_scientific_core" name="test_rotation_inverse_non_square_box_mask_pose[-90]" time="0.000" />
+    <testcase classname="tests.test_scientific_core" name="test_rotation_inverse_non_square_box_mask_pose[-90]" time="0.001" />
     <testcase classname="tests.test_scientific_core" name="test_model_fusion_keeps_attributes_and_semantics" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_mask_roundtrip_keeps_holes_and_rotation" time="0.001" />
+    <testcase classname="tests.test_scientific_core" name="test_mask_roundtrip_keeps_holes_and_rotation" time="0.046" />
     <testcase classname="tests.test_scientific_core" name="test_bytetrack_low_confidence_recovers_old_track_without_new_positive" time="0.001" />
-    <testcase classname="tests.test_scientific_core" name="test_grid_partition_has_no_missing_remainder_pixels" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_ellipse_mask_and_sensor_coordinate_transform" time="0.001" />
-    <testcase classname="tests.test_scientific_core" name="test_perspective_and_translation_are_measurable_and_raw_is_untouched" time="0.003" />
+    <testcase classname="tests.test_scientific_core" name="test_grid_partition_has_no_missing_remainder_pixels" time="0.001" />
+    <testcase classname="tests.test_scientific_core" name="test_ellipse_mask_and_sensor_coordinate_transform" time="0.003" />
+    <testcase classname="tests.test_scientific_core" name="test_perspective_and_translation_are_measurable_and_raw_is_untouched" time="0.093" />
     <testcase classname="tests.test_scientific_core" name="test_unlimited_space_and_multiple_targets" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_unicode_image_io_and_natural_sequence_order" time="0.030" />
-    <testcase classname="tests.test_scientific_core" name="test_original_trackbox_same_directory_cameras_stay_separate" time="0.047" />
+    <testcase classname="tests.test_scientific_core" name="test_unicode_image_io_and_natural_sequence_order" time="0.144" />
+    <testcase classname="tests.test_scientific_core" name="test_original_trackbox_same_directory_cameras_stay_separate" time="0.111" />
     <testcase classname="tests.test_scientific_core" name="test_original_overlay_coordinates_are_reprojected" time="0.000" />
-    <testcase classname="tests.test_scientific_core" name="test_driver_modes_are_not_hardcoded_imx179_claims" time="0.001" />
+    <testcase classname="tests.test_scientific_core" name="test_driver_modes_are_not_hardcoded_imx179_claims" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_resolution_benchmark_asks_for_advertised_ceiling_without_mutating_preset" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_sensor_formats[{&quot;temperature&quot;: 23.4, &quot;humidity&quot;: 60}-expected0]" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_sensor_formats[Temperature: 23.4 C, Humidity: 60 %-expected1]" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_sensor_formats[\u6e29\u5ea6: -2.1, \u6e7f\u5ea6: 45.6-expected2]" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_sensor_formats[broken-None]" time="0.000" />
     <testcase classname="tests.test_scientific_core" name="test_sensor_formats[{&quot;temperature&quot;: 20, &quot;humidity&quot;: 200}-None]" time="0.000" />
-    <testcase classname="tests.test_services" name="test_every_kind_of_file_is_recognized" time="3.450" />
-    <testcase classname="tests.test_services" name="test_photo_interval[names0-times0-expected0]" time="0.009" />
-    <testcase classname="tests.test_services" name="test_photo_interval[names1-times1-expected1]" time="0.023" />
-    <testcase classname="tests.test_services" name="test_photo_interval[names2-times2-expected2]" time="0.011" />
-    <testcase classname="tests.test_services" name="test_photo_interval[names3-times3-expected3]" time="0.010" />
-    <testcase classname="tests.test_services" name="test_photo_interval[names4-times4-expected4]" time="0.005" />
-    <testcase classname="tests.test_services" name="test_wells_of_common_plates_are_found_even_if_one_is_dark[2-3]" time="0.600" />
-    <testcase classname="tests.test_services" name="test_wells_of_common_plates_are_found_even_if_one_is_dark[3-4]" time="0.162" />
-    <testcase classname="tests.test_services" name="test_wells_of_common_plates_are_found_even_if_one_is_dark[4-6]" time="0.160" />
-    <testcase classname="tests.test_services" name="test_wells_of_common_plates_are_found_even_if_one_is_dark[8-12]" time="0.238" />
-    <testcase classname="tests.test_services" name="test_number_of_animals_text" time="0.001" />
-    <testcase classname="tests.test_services" name="test_device_list_shows_load_and_what_is_missing" time="10.707" />
+    <testcase classname="tests.test_services" name="test_every_kind_of_file_is_recognized" time="6.130" />
+    <testcase classname="tests.test_services" name="test_photo_interval[names0-times0-expected0]" time="0.029" />
+    <testcase classname="tests.test_services" name="test_photo_interval[names1-times1-expected1]" time="0.034" />
+    <testcase classname="tests.test_services" name="test_photo_interval[names2-times2-expected2]" time="0.009" />
+    <testcase classname="tests.test_services" name="test_photo_interval[names3-times3-expected3]" time="0.009" />
+    <testcase classname="tests.test_services" name="test_photo_interval[names4-times4-expected4]" time="0.004" />
+    <testcase classname="tests.test_services" name="test_wells_of_common_plates_are_found_even_if_one_is_dark[2-3]" time="0.611" />
+    <testcase classname="tests.test_services" name="test_wells_of_common_plates_are_found_even_if_one_is_dark[3-4]" time="0.151" />
+    <testcase classname="tests.test_services" name="test_wells_of_common_plates_are_found_even_if_one_is_dark[4-6]" time="0.135" />
+    <testcase classname="tests.test_services" name="test_wells_of_common_plates_are_found_even_if_one_is_dark[8-12]" time="0.192" />
+    <testcase classname="tests.test_services" name="test_number_of_animals_text" time="0.000" />
+    <testcase classname="tests.test_services" name="test_device_list_shows_load_and_what_is_missing" time="13.218" />
     <testcase classname="tests.test_services" name="test_download_is_kept_only_with_the_right_checksum" time="0.013" />
     <testcase classname="tests.test_services" name="test_only_newer_published_releases_of_this_program_count" time="0.000" />
-    <testcase classname="tests.test_services" name="test_source_update_never_overwrites_local_changes" time="0.759" />
-    <testcase classname="tests.test_services" name="test_analysis_process_answers_reports_errors_and_ends" time="0.813" />
-    <testcase classname="tests.test_services" name="test_analysis_process_is_replaced_after_a_crash" time="0.589" />
-    <testcase classname="tests.test_services" name="test_analysis_without_the_window_uses_the_installed_environment[False]" time="0.488" />
-    <testcase classname="tests.test_services" name="test_analysis_without_the_window_uses_the_installed_environment[True]" time="0.481" />
-    <testcase classname="tests.test_services" name="test_analysis_on_the_processor_does_not_hide_the_graphics_cards" time="2.134" />
+    <testcase classname="tests.test_services" name="test_source_update_never_overwrites_local_changes" time="1.117" />
+    <testcase classname="tests.test_services" name="test_analysis_process_answers_reports_errors_and_ends" time="1.074" />
+    <testcase classname="tests.test_services" name="test_analysis_process_is_replaced_after_a_crash" time="0.765" />
+    <testcase classname="tests.test_services" name="test_analysis_without_the_window_uses_the_installed_environment[False]" time="0.516" />
+    <testcase classname="tests.test_services" name="test_analysis_without_the_window_uses_the_installed_environment[True]" time="0.503" />
+    <testcase classname="tests.test_services" name="test_analysis_on_the_processor_does_not_hide_the_graphics_cards" time="2.598" />
     <testcase classname="tests.test_services" name="test_the_chosen_graphics_card_is_passed_on" time="0.001" />
-    <testcase classname="tests.test_services" name="test_a_file_error_in_the_analysis_process_is_reported" time="0.755" />
-    <testcase classname="tests.test_services" name="test_an_error_without_the_window_ends_with_a_message" time="0.771" />
-    <testcase classname="tests.test_services" name="test_a_damaged_model_is_refused[parameters]" time="0.132" />
-    <testcase classname="tests.test_services" name="test_a_damaged_model_is_refused[buffers]" time="0.152" />
-    <testcase classname="tests.test_hybrid" name="test_reliable_appearance_is_used_and_exchanges_are_listed_for_review" time="1.840" />
-    <testcase classname="tests.test_hybrid" name="test_unsure_appearance_falls_back_to_the_fixed_number[change0]" time="1.703" />
-    <testcase classname="tests.test_hybrid" name="test_unsure_appearance_falls_back_to_the_fixed_number[change1]" time="1.666" />
-    <testcase classname="tests.test_hybrid" name="test_failure_in_one_engine_does_not_cost_the_analysis" time="1.603" />
-    <testcase classname="tests.test_hybrid" name="test_reasons_for_leaving_idtracker_out[0-40-number_unknown-ukf]" time="0.537" />
-    <testcase classname="tests.test_hybrid" name="test_reasons_for_leaving_idtracker_out[3-40-needs_longer_video-fixed]" time="0.540" />
-    <testcase classname="tests.test_hybrid" name="test_only_idtracker_can_be_requested" time="1.593" />
-    <testcase classname="tests.test_hybrid" name="test_calibration_finds_the_animals" time="0.281" />
-    <testcase classname="tests.test_messages" name="test_every_error_is_explained_in_every_language" time="0.187" />
+    <testcase classname="tests.test_services" name="test_a_file_error_in_the_analysis_process_is_reported" time="1.004" />
+    <testcase classname="tests.test_services" name="test_an_error_without_the_window_ends_with_a_message" time="0.957" />
+    <testcase classname="tests.test_services" name="test_a_damaged_model_is_refused[parameters]" time="0.150" />
+    <testcase classname="tests.test_services" name="test_a_damaged_model_is_refused[buffers]" time="0.186" />
+    <testcase classname="tests.test_hybrid" name="test_reliable_appearance_is_used_and_exchanges_are_listed_for_review" time="2.186" />
+    <testcase classname="tests.test_hybrid" name="test_unsure_appearance_falls_back_to_the_fixed_number[change0]" time="2.050" />
+    <testcase classname="tests.test_hybrid" name="test_unsure_appearance_falls_back_to_the_fixed_number[change1]" time="2.140" />
+    <testcase classname="tests.test_hybrid" name="test_failure_in_one_engine_does_not_cost_the_analysis" time="1.900" />
+    <testcase classname="tests.test_hybrid" name="test_reasons_for_leaving_idtracker_out[0-40-number_unknown-ukf]" time="0.624" />
+    <testcase classname="tests.test_hybrid" name="test_reasons_for_leaving_idtracker_out[3-40-needs_longer_video-fixed]" time="0.591" />
+    <testcase classname="tests.test_hybrid" name="test_only_idtracker_can_be_requested" time="1.900" />
+    <testcase classname="tests.test_hybrid" name="test_calibration_finds_the_animals" time="0.316" />
+    <testcase classname="tests.test_messages" name="test_every_error_is_explained_in_every_language" time="0.284" />
     <testcase classname="tests.test_messages" name="test_messages_keep_what_matters" time="0.000" />
     <testcase classname="tests.test_messages" name="test_texts_are_complete_and_in_their_language[program]" time="0.004" />
     <testcase classname="tests.test_messages" name="test_texts_are_complete_and_in_their_language[editor]" time="0.001" />
-    <testcase classname="tests.test_messages" name="test_texts_asked_for_exist" time="0.016" />
-    <testcase classname="tests.test_paths" name="test_the_way_is_that_of_the_excel_table" time="0.549" />
+    <testcase classname="tests.test_messages" name="test_texts_asked_for_exist" time="0.092" />
+    <testcase classname="tests.test_paths" name="test_the_way_is_that_of_the_excel_table" time="0.588" />
     <testcase classname="tests.test_paths" name="test_a_lost_animal_is_not_connected_by_a_straight_line" time="0.020" />
-    <testcase classname="tests.test_paths" name="test_backgrounds" time="0.077" />
-    <testcase classname="tests.test_paths" name="test_only_the_roi_counts_for_the_mean_color" time="0.283" />
-    <testcase classname="tests.test_paths" name="test_fixed_colors" time="0.002" />
-    <testcase classname="tests.test_paths" name="test_the_line_can_be_seen_everywhere[255]" time="0.045" />
-    <testcase classname="tests.test_paths" name="test_the_line_can_be_seen_everywhere[0]" time="0.040" />
-    <testcase classname="tests.test_paths" name="test_the_line_can_be_seen_everywhere[200]" time="0.038" />
-    <testcase classname="tests.test_paths" name="test_the_line_can_be_seen_everywhere[120]" time="0.038" />
-    <testcase classname="tests.test_paths" name="test_time_has_the_hsv_colors_and_ids_have_the_colors_of_the_video" time="0.042" />
-    <testcase classname="tests.test_paths" name="test_title_scale_bar_and_legend" time="0.100" />
+    <testcase classname="tests.test_paths" name="test_backgrounds" time="0.074" />
+    <testcase classname="tests.test_paths" name="test_only_the_roi_counts_for_the_mean_color" time="0.297" />
+    <testcase classname="tests.test_paths" name="test_fixed_colors" time="0.003" />
+    <testcase classname="tests.test_paths" name="test_the_line_can_be_seen_everywhere[255]" time="0.051" />
+    <testcase classname="tests.test_paths" name="test_the_line_can_be_seen_everywhere[0]" time="0.045" />
+    <testcase classname="tests.test_paths" name="test_the_line_can_be_seen_everywhere[200]" time="0.045" />
+    <testcase classname="tests.test_paths" name="test_the_line_can_be_seen_everywhere[120]" time="0.044" />
+    <testcase classname="tests.test_paths" name="test_time_has_the_hsv_colors_and_ids_have_the_colors_of_the_video" time="0.045" />
+    <testcase classname="tests.test_paths" name="test_title_scale_bar_and_legend" time="0.115" />
     <testcase classname="tests.test_paths" name="test_round_numbers" time="0.000" />
-    <testcase classname="tests.test_paths" name="test_corrected_tracks_are_read_again" time="0.035" />
+    <testcase classname="tests.test_paths" name="test_corrected_tracks_are_read_again" time="0.041" />
     <testcase classname="tests.test_paths" name="test_long_trails_are_twice_as_long" time="0.000" />
-    <testcase classname="tests.test_paths" name="test_class_confidence_and_number_are_separate" time="0.003" />
-    <testcase classname="tests.test_paths" name="test_without_a_number_an_object_does_not_look_selected" time="0.000" />
+    <testcase classname="tests.test_paths" name="test_class_confidence_and_number_are_separate" time="0.005" />
+    <testcase classname="tests.test_paths" name="test_without_a_number_an_object_does_not_look_selected" time="0.001" />
     <testcase classname="tests.test_paths" name="test_colors_of_ids_can_be_told_from_a_gray_plate" time="0.000" />
     <testcase classname="tests.test_paths" name="test_older_settings_still_work" time="0.001" />
-    <testcase classname="tests.test_paths" name="test_a_video_made_without_tracking_shows_the_right_part[rectangle]" time="0.236" />
-    <testcase classname="tests.test_paths" name="test_a_video_made_without_tracking_shows_the_right_part[ellipse]" time="0.231" />
-    <testcase classname="tests.test_paths" name="test_redrawn_video_with_long_trails" time="1.266" />
-    <testcase classname="tests.test_progress" name="test_one_image_that_is_divided" time="0.423" />
-    <testcase classname="tests.test_progress" name="test_recorded_cells_one_after_the_other" time="0.513" />
-    <testcase classname="tests.test_progress" name="test_identities_and_the_second_look_at_the_images" time="0.546" />
-    <testcase classname="tests.test_progress" name="test_known_beforehand_that_idtracker_cannot_help" time="0.539" />
-    <testcase classname="tests.test_progress" name="test_the_background_of_a_single_animal" time="0.485" />
+    <testcase classname="tests.test_paths" name="test_a_video_made_without_tracking_shows_the_right_part[rectangle]" time="0.240" />
+    <testcase classname="tests.test_paths" name="test_a_video_made_without_tracking_shows_the_right_part[ellipse]" time="0.244" />
+    <testcase classname="tests.test_paths" name="test_redrawn_video_with_long_trails" time="1.299" />
+    <testcase classname="tests.test_progress" name="test_one_image_that_is_divided" time="0.445" />
+    <testcase classname="tests.test_progress" name="test_recorded_cells_one_after_the_other" time="0.558" />
+    <testcase classname="tests.test_progress" name="test_identities_and_the_second_look_at_the_images" time="0.565" />
+    <testcase classname="tests.test_progress" name="test_known_beforehand_that_idtracker_cannot_help" time="0.586" />
+    <testcase classname="tests.test_progress" name="test_the_background_of_a_single_animal" time="0.591" />
     <testcase classname="tests.test_progress" name="test_time_that_is_left" time="0.001" />
     <testcase classname="tests.test_progress" name="test_two_recognitions_at_the_same_time" time="0.000" />
-    <testcase classname="tests.test_progress" name="test_the_report_tells_how_far_it_is" time="0.708" />
+    <testcase classname="tests.test_progress" name="test_the_report_tells_how_far_it_is" time="0.811" />
   </testsuite>
-  <testsuite name="part7" errors="0" failures="0" skipped="0" tests="53" time="16.460" timestamp="2026-12-25T13:17:35.831724+08:00">
-    <testcase classname="tests.test_integration" name="test_multicamera_capture_preserves_raw_and_metadata" time="1.255" />
-    <testcase classname="tests.test_integration" name="test_writer_failure_marks_error_and_releases_workers" time="0.314" />
-    <testcase classname="tests.test_integration" name="test_duration_limits_wait_for_unresponsive_motion_controller" time="0.794" />
-    <testcase classname="tests.test_integration" name="test_manual_stop_is_cancelled_and_frames_are_finalized" time="0.300" />
-    <testcase classname="tests.test_integration" name="test_queue_overflow_stops_but_drains_previously_accepted_frames" time="0.617" />
-    <testcase classname="tests.test_integration" name="test_environment_excel_keeps_units_and_chart" time="0.156" />
-    <testcase classname="tests.test_integration" name="test_api_rejects_stale_arrivals_and_requires_bearer_auth" time="0.133" />
-    <testcase classname="tests.test_integration" name="test_moving_target_handshake_uses_fresh_frames_and_persisted_files" time="0.936" />
-    <testcase classname="tests.test_integration" name="test_sequence_analysis_exports_fused_data_and_reuses_cache" time="3.003" />
-    <testcase classname="tests.test_integration" name="test_fixed_number_per_well_is_applied_and_reported" time="0.274" />
-    <testcase classname="tests.test_integration" name="test_raw_only_capture_replays_recorded_roi_geometry" time="1.651" />
-    <testcase classname="tests.test_integration" name="test_video_timestamp_resampling_and_finalization[mp4]" time="0.065" />
-    <testcase classname="tests.test_integration" name="test_video_timestamp_resampling_and_finalization[avi]" time="0.068" />
-    <testcase classname="tests.test_integration" name="test_excel_pose_and_all_mask_contours" time="0.147" />
-    <testcase classname="tests.test_integration" name="test_lossless_video_addresses_across_resampling_and_rollover" time="0.125" />
-    <testcase classname="tests.test_integration" name="test_standalone_video_preserves_frame_times_without_png_cache" time="0.342" />
-    <testcase classname="tests.test_integration" name="test_both_tools_read_the_same_frame_times[b-frames.mp4-options0]" time="0.227" />
-    <testcase classname="tests.test_integration" name="test_both_tools_read_the_same_frame_times[ntsc.mkv-options1]" time="0.177" />
-    <testcase classname="tests.test_integration" name="test_both_tools_read_the_same_frame_times[late.mp4-options2]" time="0.155" />
-    <testcase classname="tests.test_integration" name="test_both_tools_read_the_same_frame_times[photo.avi-options3]" time="0.135" />
+  <testsuite name="part7" errors="0" failures="0" skipped="0" tests="54" time="29.059" timestamp="2026-12-25T21:09:23.182875+08:00">
+    <testcase classname="tests.test_integration" name="test_multicamera_capture_preserves_raw_and_metadata" time="3.489" />
+    <testcase classname="tests.test_integration" name="test_writer_failure_marks_error_and_releases_workers" time="0.651" />
+    <testcase classname="tests.test_integration" name="test_duration_limits_wait_for_unresponsive_motion_controller" time="1.122" />
+    <testcase classname="tests.test_integration" name="test_manual_stop_is_cancelled_and_frames_are_finalized" time="1.164" />
+    <testcase classname="tests.test_integration" name="test_queue_overflow_stops_but_drains_previously_accepted_frames" time="1.578" />
+    <testcase classname="tests.test_integration" name="test_environment_excel_keeps_units_and_chart" time="0.691" />
+    <testcase classname="tests.test_integration" name="test_api_rejects_stale_arrivals_and_requires_bearer_auth" time="0.478" />
+    <testcase classname="tests.test_integration" name="test_moving_target_handshake_uses_fresh_frames_and_persisted_files" time="1.279" />
+    <testcase classname="tests.test_integration" name="test_sequence_analysis_exports_fused_data_and_reuses_cache" time="3.330" />
+    <testcase classname="tests.test_integration" name="test_fixed_number_per_well_is_applied_and_reported" time="0.258" />
+    <testcase classname="tests.test_integration" name="test_raw_only_capture_replays_recorded_roi_geometry" time="1.661" />
+    <testcase classname="tests.test_integration" name="test_video_timestamp_resampling_and_finalization[mp4]" time="0.068" />
+    <testcase classname="tests.test_integration" name="test_video_timestamp_resampling_and_finalization[avi]" time="0.063" />
+    <testcase classname="tests.test_integration" name="test_excel_pose_and_all_mask_contours" time="0.173" />
+    <testcase classname="tests.test_integration" name="test_lossless_video_addresses_across_resampling_and_rollover" time="0.129" />
+    <testcase classname="tests.test_integration" name="test_standalone_video_preserves_frame_times_without_png_cache" time="0.328" />
+    <testcase classname="tests.test_integration" name="test_both_tools_read_the_same_frame_times[b-frames.mp4-options0]" time="0.817" />
+    <testcase classname="tests.test_integration" name="test_both_tools_read_the_same_frame_times[ntsc.mkv-options1]" time="0.214" />
+    <testcase classname="tests.test_integration" name="test_both_tools_read_the_same_frame_times[late.mp4-options2]" time="0.158" />
+    <testcase classname="tests.test_integration" name="test_both_tools_read_the_same_frame_times[photo.avi-options3]" time="0.160" />
     <testcase classname="tests.test_runtime" name="test_model_resources_do_not_replace_missing_custom_paths" time="0.002" />
-    <testcase classname="tests.test_runtime" name="test_camera_helper_uses_structured_file_results" time="0.271" />
-    <testcase classname="tests.test_runtime" name="test_camera_helper_failure_is_written_to_result_file" time="0.010" />
+    <testcase classname="tests.test_runtime" name="test_camera_helper_uses_structured_file_results" time="0.311" />
+    <testcase classname="tests.test_runtime" name="test_camera_helper_failure_is_written_to_result_file" time="0.007" />
+    <testcase classname="tests.test_runtime" name="test_a_process_of_the_components_finds_what_the_program_installed" time="0.334" />
     <testcase classname="tests.test_editor" name="test_cut_partitions_without_losing_boxes" time="0.001" />
     <testcase classname="tests.test_editor" name="test_cut_outside_the_track_is_refused[0]" time="0.001" />
-    <testcase classname="tests.test_editor" name="test_cut_outside_the_track_is_refused[50]" time="0.001" />
+    <testcase classname="tests.test_editor" name="test_cut_outside_the_track_is_refused[50]" time="0.000" />
     <testcase classname="tests.test_editor" name="test_cut_outside_the_track_is_refused[500]" time="0.001" />
     <testcase classname="tests.test_editor" name="test_swap_exchanges_only_the_future" time="0.001" />
     <testcase classname="tests.test_editor" name="test_merge_disjoint_and_conflicting" time="0.001" />
-    <testcase classname="tests.test_editor" name="test_trim_and_delete" time="0.001" />
+    <testcase classname="tests.test_editor" name="test_trim_and_delete" time="0.000" />
     <testcase classname="tests.test_editor" name="test_hand_placed_boxes_act_as_keyframes" time="0.000" />
     <testcase classname="tests.test_editor" name="test_interpolate_respects_limits" time="0.000" />
     <testcase classname="tests.test_editor" name="test_reviewed_ranges_merge_and_split" time="0.000" />
-    <testcase classname="tests.test_editor" name="test_random_edits_undo_to_the_start_and_redo_to_the_end" time="0.038" />
+    <testcase classname="tests.test_editor" name="test_random_edits_undo_to_the_start_and_redo_to_the_end" time="0.073" />
     <testcase classname="tests.test_editor" name="test_failed_batch_rolls_back" time="0.001" />
     <testcase classname="tests.test_editor" name="test_auto_fix_cuts_teleports_and_extracts_detours" time="0.002" />
-    <testcase classname="tests.test_editor" name="test_issue_kinds_and_suggestions" time="0.001" />
+    <testcase classname="tests.test_editor" name="test_issue_kinds_and_suggestions" time="0.002" />
     <testcase classname="tests.test_editor" name="test_pairs_never_match_across_frames" time="0.001" />
-    <testcase classname="tests.test_editor" name="test_xlsx_round_trip_keeps_untouched_rows_and_blanks_stale_ones" time="0.251" />
+    <testcase classname="tests.test_editor" name="test_xlsx_round_trip_keeps_untouched_rows_and_blanks_stale_ones" time="0.430" />
     <testcase classname="tests.test_editor" name="test_reviewed_only_export_and_mot" time="0.040" />
     <testcase classname="tests.test_editor" name="test_project_round_trip" time="0.009" />
-    <testcase classname="tests.test_editor" name="test_duplicate_rows_are_refused" time="0.005" />
-    <testcase classname="tests.test_editor" name="test_recorded_boxes_return_to_video_pixels" time="0.023" />
-    <testcase classname="tests.test_editor" name="test_recorded_rois_load_together_without_sharing_ids" time="0.049" />
-    <testcase classname="tests.test_editor" name="test_corrections_reach_the_database_report_and_video" time="0.966" />
-    <testcase classname="tests.test_editor" name="test_disagreements_offer_the_other_result" time="0.699" />
-    <testcase classname="tests.test_editor" name="test_open_issue_stays_open_while_the_list_is_rebuilt" time="0.818" />
-    <testcase classname="tests.test_editor" name="test_ids_that_share_a_problem_are_neighbours" time="0.000" />
+    <testcase classname="tests.test_editor" name="test_duplicate_rows_are_refused" time="0.009" />
+    <testcase classname="tests.test_editor" name="test_recorded_boxes_return_to_video_pixels" time="0.031" />
+    <testcase classname="tests.test_editor" name="test_recorded_rois_load_together_without_sharing_ids" time="0.093" />
+    <testcase classname="tests.test_editor" name="test_corrections_reach_the_database_report_and_video" time="1.148" />
+    <testcase classname="tests.test_editor" name="test_disagreements_offer_the_other_result" time="0.647" />
+    <testcase classname="tests.test_editor" name="test_open_issue_stays_open_while_the_list_is_rebuilt" time="0.802" />
+    <testcase classname="tests.test_editor" name="test_ids_that_share_a_problem_are_neighbours" time="0.001" />
     <testcase classname="tests.test_editor" name="test_no_track_is_lost_or_doubled_by_grouping" time="0.017" />
-    <testcase classname="tests.test_editor" name="test_the_four_orders_of_the_timeline" time="0.001" />
-    <testcase classname="tests.test_editor" name="test_both_selected_lanes_are_marked_from_edge_to_edge" time="0.003" />
+    <testcase classname="tests.test_editor" name="test_the_four_orders_of_the_timeline" time="0.002" />
+    <testcase classname="tests.test_editor" name="test_both_selected_lanes_are_marked_from_edge_to_edge" time="0.004" />
     <testcase classname="tests.test_editor" name="test_the_selected_track_keeps_its_place_when_the_order_changes" time="0.001" />
-    <testcase classname="tests.test_editor" name="test_the_order_button_goes_round_and_the_list_follows" time="0.726" />
+    <testcase classname="tests.test_editor" name="test_the_order_button_goes_round_and_the_list_follows" time="0.761" />
   </testsuite>
-  <testsuite name="part8" errors="0" failures="0" skipped="0" tests="1" time="31.952" timestamp="2026-12-25T13:17:35.843964+08:00">
-    <testcase classname="tests.test_dataset" name="test_a_stopped_training_can_be_finished_or_continued" time="30.888" />
+  <testsuite name="part8" errors="0" failures="0" skipped="0" tests="1" time="46.068" timestamp="2026-12-25T21:09:23.183355+08:00">
+    <testcase classname="tests.test_dataset" name="test_a_stopped_training_can_be_finished_or_continued" time="42.248" />
   </testsuite>
-  <testsuite name="part9" errors="0" failures="0" skipped="0" tests="29" time="28.408" timestamp="2026-12-25T13:17:35.837317+08:00">
-    <testcase classname="tests.test_dataset" name="test_a_package_keeps_everything_through_import_and_export[detect]" time="0.327" />
-    <testcase classname="tests.test_dataset" name="test_a_package_keeps_everything_through_import_and_export[segment]" time="0.291" />
-    <testcase classname="tests.test_dataset" name="test_a_package_keeps_everything_through_import_and_export[pose]" time="0.267" />
-    <testcase classname="tests.test_dataset" name="test_boxes_are_where_the_fish_are" time="0.189" />
-    <testcase classname="tests.test_dataset" name="test_a_malicious_or_odd_package_does_no_harm" time="0.127" />
-    <testcase classname="tests.test_dataset" name="test_unusable_packages_are_explained[content0-package_no_images]" time="0.007" />
-    <testcase classname="tests.test_dataset" name="test_unusable_packages_are_explained[content1-package_format]" time="0.007" />
-    <testcase classname="tests.test_dataset" name="test_unusable_packages_are_explained[None-package_damaged]" time="0.003" />
-    <testcase classname="tests.test_dataset" name="test_joining_packages_matches_classes_by_name" time="0.311" />
-    <testcase classname="tests.test_dataset" name="test_dividing_keeps_copies_and_recordings_together" time="0.007" />
-    <testcase classname="tests.test_dataset" name="test_new_images_follow_their_recording" time="0.003" />
+  <testsuite name="part9" errors="0" failures="0" skipped="0" tests="29" time="39.386" timestamp="2026-12-25T21:09:23.195693+08:00">
+    <testcase classname="tests.test_dataset" name="test_a_package_keeps_everything_through_import_and_export[detect]" time="0.599" />
+    <testcase classname="tests.test_dataset" name="test_a_package_keeps_everything_through_import_and_export[segment]" time="0.252" />
+    <testcase classname="tests.test_dataset" name="test_a_package_keeps_everything_through_import_and_export[pose]" time="0.247" />
+    <testcase classname="tests.test_dataset" name="test_boxes_are_where_the_fish_are" time="0.219" />
+    <testcase classname="tests.test_dataset" name="test_a_malicious_or_odd_package_does_no_harm" time="0.467" />
+    <testcase classname="tests.test_dataset" name="test_unusable_packages_are_explained[content0-package_no_images]" time="0.020" />
+    <testcase classname="tests.test_dataset" name="test_unusable_packages_are_explained[content1-package_format]" time="0.006" />
+    <testcase classname="tests.test_dataset" name="test_unusable_packages_are_explained[None-package_damaged]" time="0.005" />
+    <testcase classname="tests.test_dataset" name="test_joining_packages_matches_classes_by_name" time="0.407" />
+    <testcase classname="tests.test_dataset" name="test_dividing_keeps_copies_and_recordings_together" time="0.006" />
+    <testcase classname="tests.test_dataset" name="test_new_images_follow_their_recording" time="0.002" />
     <testcase classname="tests.test_dataset" name="test_classes_can_be_renamed_joined_and_removed" time="0.000" />
-    <testcase classname="tests.test_dataset" name="test_corrected_tracks_become_labels" time="3.768" />
-    <testcase classname="tests.test_dataset" name="test_every_change_can_be_shown" time="0.106" />
-    <testcase classname="tests.test_dataset" name="test_quality_changes_the_wanted_share_of_images" time="0.048" />
+    <testcase classname="tests.test_dataset" name="test_corrected_tracks_become_labels" time="5.405" />
+    <testcase classname="tests.test_dataset" name="test_every_change_can_be_shown" time="0.168" />
+    <testcase classname="tests.test_dataset" name="test_quality_changes_the_wanted_share_of_images" time="0.086" />
     <testcase classname="tests.test_dataset" name="test_base_models_are_recognised" time="0.001" />
     <testcase classname="tests.test_dataset" name="test_extra_arguments" time="0.001" />
-    <testcase classname="tests.test_dataset" name="test_training_report_and_use" time="12.966" />
-    <testcase classname="tests.test_dataset" name="test_late_progress_is_drawn_in_full" time="0.000" />
-    <testcase classname="tests.test_dataset" name="test_an_epoch_is_known_before_the_training_can_continue_from_it" time="1.762" />
-    <testcase classname="tests.test_single" name="test_same_result_as_the_original_program" time="0.322" />
-    <testcase classname="tests.test_single" name="test_the_size_is_found_by_itself[8]" time="0.050" />
-    <testcase classname="tests.test_single" name="test_the_size_is_found_by_itself[40]" time="0.091" />
-    <testcase classname="tests.test_single" name="test_the_size_is_found_by_itself[90]" time="0.191" />
-    <testcase classname="tests.test_single" name="test_the_size_is_found_by_itself[120]" time="0.294" />
-    <testcase classname="tests.test_single" name="test_analysis_report_and_correction" time="1.213" />
-    <testcase classname="tests.test_single" name="test_a_recording_of_the_whole_view_gives_the_same_cells" time="3.062" />
-    <testcase classname="tests.test_single" name="test_too_few_images" time="0.003" />
-    <testcase classname="tests.test_single" name="test_in_the_window" time="1.432" />
+    <testcase classname="tests.test_dataset" name="test_training_report_and_use" time="16.869" />
+    <testcase classname="tests.test_dataset" name="test_late_progress_is_drawn_in_full" time="0.001" />
+    <testcase classname="tests.test_dataset" name="test_an_epoch_is_known_before_the_training_can_continue_from_it" time="2.078" />
+    <testcase classname="tests.test_single" name="test_same_result_as_the_original_program" time="0.321" />
+    <testcase classname="tests.test_single" name="test_the_size_is_found_by_itself[8]" time="0.065" />
+    <testcase classname="tests.test_single" name="test_the_size_is_found_by_itself[40]" time="0.122" />
+    <testcase classname="tests.test_single" name="test_the_size_is_found_by_itself[90]" time="0.253" />
+    <testcase classname="tests.test_single" name="test_the_size_is_found_by_itself[120]" time="0.350" />
+    <testcase classname="tests.test_single" name="test_analysis_report_and_correction" time="1.398" />
+    <testcase classname="tests.test_single" name="test_a_recording_of_the_whole_view_gives_the_same_cells" time="3.466" />
+    <testcase classname="tests.test_single" name="test_too_few_images" time="0.002" />
+    <testcase classname="tests.test_single" name="test_in_the_window" time="1.925" />
   </testsuite>
-  <testsuite name="part10" errors="0" failures="0" skipped="0" tests="1" time="14.956" timestamp="2026-12-25T13:17:35.837195+08:00">
-    <testcase classname="tests.test_dataset" name="test_problems_of_a_training_are_explained" time="13.920" />
+  <testsuite name="part10" errors="0" failures="0" skipped="0" tests="1" time="26.085" timestamp="2026-12-25T21:09:23.189864+08:00">
+    <testcase classname="tests.test_dataset" name="test_problems_of_a_training_are_explained" time="22.274" />
   </testsuite>
-  <testsuite name="part11" errors="0" failures="0" skipped="0" tests="5" time="11.036" timestamp="2026-12-25T13:17:35.811317+08:00">
-    <testcase classname="tests.test_ui" name="test_two_bars_and_the_first_image_of_every_roi" time="4.261" />
-    <testcase classname="tests.test_ui" name="test_the_card_while_nobody_knows_how_long_it_takes" time="0.233" />
-    <testcase classname="tests.test_ui" name="test_path_pictures" time="2.302" />
-    <testcase classname="tests.test_ui" name="test_a_recording_has_no_paths_yet" time="1.426" />
-    <testcase classname="tests.test_ui" name="test_long_trails_on_the_image" time="1.054" />
+  <testsuite name="part11" errors="0" failures="0" skipped="0" tests="5" time="20.533" timestamp="2026-12-25T21:09:23.130323+08:00">
+    <testcase classname="tests.test_ui" name="test_two_bars_and_the_first_image_of_every_roi" time="8.172" />
+    <testcase classname="tests.test_ui" name="test_the_card_while_nobody_knows_how_long_it_takes" time="0.248" />
+    <testcase classname="tests.test_ui" name="test_path_pictures" time="2.817" />
+    <testcase classname="tests.test_ui" name="test_a_recording_has_no_paths_yet" time="1.443" />
+    <testcase classname="tests.test_ui" name="test_long_trails_on_the_image" time="1.157" />
   </testsuite>
 </testsuites>

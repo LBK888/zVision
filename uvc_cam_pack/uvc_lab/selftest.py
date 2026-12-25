@@ -91,7 +91,7 @@ def run_self_test(directory: Path) -> int:
         # The same path as in the window: a separate analysis process, then the editor.
         from .editor import formats, runs
         from .engine import package_source
-        from .worker import Worker
+        from .worker import Worker, available
         from . import widgets
         if not (package_source()/"uvc_lab"/"worker.py").is_file() or not (Path(widgets.__file__).parent/"assets"/"down.png").is_file():
             raise RuntimeError("Program files are missing from the package")
@@ -114,6 +114,9 @@ def run_self_test(directory: Path) -> int:
         without_model.analysis.tracker, without_model.analysis.animals_per_roi = "single", 1
         worker = Worker()
         try:
+            here, there = available(), worker.request("components")
+            if here != there:
+                raise RuntimeError(f"The analysis process does not find the same components: {here} {there}")
             found = worker.request("detect", config=config.to_dict(), source=photos, frames=[0])
             run = Path(worker.request("analyze", config=config.to_dict(), source=photos))
             video = Path(worker.request("analyze", config=config.to_dict(), source=clip.video_path))
@@ -146,7 +149,7 @@ def run_self_test(directory: Path) -> int:
         if first in again.doc.tracks or set(again.doc.tracks) != set(result.doc.tracks):
             raise RuntimeError("The correction was not stored")
         report["checks"]["analysis_process"] = {"detected": len(found["frames"][0]["objects"]), "device": found["device"], "tracker": result.chosen,
-                                                "tracks": len(again.doc.tracks)+1, "after_correction": len(again.doc.tracks)}
+                                                "tracks": len(again.doc.tracks)+1, "after_correction": len(again.doc.tracks), "idtracker": bool(there["idtracker"]), "models": len(there["models"])}
 
         from . import engine
         if engine.installed():

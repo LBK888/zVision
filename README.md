@@ -9,7 +9,7 @@ license: apache-2.0
 
 - [zVision Lab documentation — English](uvc_cam_pack/README.md)
 - [zVision Lab 使用說明 — 台灣繁體中文](uvc_cam_pack/readme_TW.md)
-- [Windows x64 single-file EXE](https://github.com/LBK888/zVision/releases/tag/zvision-lab-v0.5.0) — no Python installation required; graphics card support and idtracker.ai can be added from within the program.
+- [Windows x64 single-file EXE](https://github.com/LBK888/zVision/releases/tag/zvision-lab-v0.5.1) — no Python installation required; graphics card support and idtracker.ai can be added from within the program.
 
 zVision Lab (formerly UVC Lab) records from UVC cameras, detects animals with YOLO, tracks a known number of individuals per well by combining position and appearance (idtracker.ai), and lets you check and correct the tracks on the video. It can also fine-tune a model with your own images. It downloads the models below directly. Its interface supports Traditional Chinese (Taiwan), English, and Japanese.
 

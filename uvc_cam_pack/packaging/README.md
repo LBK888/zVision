@@ -24,7 +24,7 @@ $env:PYINSTALLER_CONFIG_DIR = "$PWD\.cache\pyinstaller"
 .\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --workpath build/windows packaging/windows.spec
 ```
 
-Output: `dist/zVision-Lab-0.5.0-Windows-x64.exe`.
+Output: `dist/zVision-Lab-0.5.1-Windows-x64.exe`.
 The spec isolates DLL search paths from unrelated developer tools. Keep
 `--clean` when rebuilding after a change to native dependencies.
 
@@ -32,7 +32,7 @@ Use `Start-Process -Wait` for the windowed executable in scripts. Its explicit
 self-test writes a structured report and data to the chosen directory:
 
 ```powershell
-$exe = (Resolve-Path dist/zVision-Lab-0.5.0-Windows-x64.exe).Path
+$exe = (Resolve-Path dist/zVision-Lab-0.5.1-Windows-x64.exe).Path
 Start-Process -FilePath $exe -ArgumentList '--self-test', 'G:\uvc-release-test' -Wait -WindowStyle Hidden
 Get-Content G:\uvc-release-test\self-test.json
 ```
@@ -51,6 +51,12 @@ the release. The bootloader extracts native dependencies on startup.
 
 Run the self-test and one video analysis with a PATH that holds only `System32`.
 Otherwise an FFmpeg installed on the build computer hides missing files.
+
+Repeat both with the AI components in the place where the program installs them
+(`<data directory>\engine`; a junction is enough) and with `ZVISION_LAB_ENGINE`
+**not** set. The manifest of a hybrid analysis must not contain
+`idtracker_skipped`. Version 0.5.0 was only tested with the variable set, which hid
+that its analysis process looked for the components in another folder.
 
 The optional GPU environment is not bundled. The package contains the program's source
 files under `engine_source`, which that environment runs with its own Python.

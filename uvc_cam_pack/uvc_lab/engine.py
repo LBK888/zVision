@@ -21,7 +21,7 @@ import zipfile
 import cv2
 import numpy as np
 
-from .runtime import data_directory, frozen, resources
+from .runtime import bundled_models, frozen, home_folder, resources
 
 PYTHON = "3.12"
 PACKAGES = ["ultralytics==8.4.45", "idtrackerai==6.0.14", "openpyxl>=3.1,<4", "openvino>=2025.3"]
@@ -39,7 +39,7 @@ def directory() -> Path:
     configured = os.environ.get("ZVISION_LAB_ENGINE")
     if configured:
         return Path(configured)
-    return data_directory()/("engine" if frozen() else ".cache/engine")
+    return home_folder()/"engine"
 
 
 def script(name: str) -> Path:
@@ -82,7 +82,8 @@ def environment() -> dict:
         env.pop(name, None)
     for name in [n for n in env if n.startswith("_PYI") or n.startswith("_MEI")]:
         env.pop(name)
-    env.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONNOUSERSITE="1")
+    env.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONNOUSERSITE="1",
+               ZVISION_LAB_HOME=str(home_folder().resolve()), ZVISION_LAB_BUNDLED_MODELS=str(bundled_models().resolve()))
     if frozen():
         base = str(resources())
         env["PATH"] = os.pathsep.join([str(resources()/"tools")]+[p for p in env.get("PATH", "").split(os.pathsep)

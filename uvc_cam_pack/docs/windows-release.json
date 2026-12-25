@@ -37,7 +37,7 @@
       "ja"
     ],
     "capture": {
-      "path": "<self-test>/runs/20261225_132151_experiment_recording_aea78ceb",
+      "path": "<self-test>/runs/20261225_212405_experiment_recording_a57a8cbc",
       "frames": 4
     },
     "avi": {
@@ -187,7 +187,9 @@
       "device": "cpu",
       "tracker": "fixed",
       "tracks": 5,
-      "after_correction": 4
+      "after_correction": 4,
+      "idtracker": false,
+      "models": 2
     },
     "fixed_number_tracking": {
       "animals": 4,
@@ -200,7 +202,9 @@
       "device": "cuda:0",
       "tracker": "fixed",
       "tracks": 5,
-      "after_correction": 4
+      "after_correction": 4,
+      "idtracker": true,
+      "models": 2
     },
     "training_with_gpu_components": {
       "epochs": 1,
@@ -213,7 +217,7 @@
     "hybrid_with_idtracker": {
       "animals": 3,
       "chosen": "idtracker",
-      "score": 0.98,
+      "score": 0.955,
       "accuracy": 1.0,
       "coverage": 1.0
     },
@@ -223,15 +227,16 @@
       "tracks": 4,
       "keypoints": 153,
       "vertices": 11154
-    }
+    },
+    "components_in_their_normal_place": true
   },
   "frozen": true,
   "validation_date": "2026-12-25",
   "physical_camera_validation": false,
   "artifact": {
-    "name": "zVision-Lab-0.5.0-Windows-x64.exe",
-    "size_bytes": 478751970,
-    "sha256": "5c5ba4f397d0758caf600ad8662b0ae2a726ec02203ee0581b95c6ce23cbac6b"
+    "name": "zVision-Lab-0.5.1-Windows-x64.exe",
+    "size_bytes": 478752624,
+    "sha256": "f8f2e9632ea69a54e8643e4c51a0aa60150903a7b693093fec965544cbe8c020"
   },
   "packages": {
     "PyInstaller": "6.22.3",

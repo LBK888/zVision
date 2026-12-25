@@ -37,7 +37,7 @@ from .geometry import GeometryProcessor, straightened_size
 from .i18n import Problem, tr
 from .messages import explain
 from .paths import BACKGROUNDS, COLORS, Pictures, Style, tracks_version
-from .runtime import data_directory, database, frozen
+from .runtime import database, frozen, home_folder
 from .storage import atomic_json, estimate_storage, export_excel, trash, write_image
 from .tracking import animals_in
 from .ui_train import Trainer
@@ -56,7 +56,7 @@ PROGRESS = ("detect_progress", "redraw_progress", "paths_progress", "download")
 
 
 def preferences_path() -> Path:
-    return data_directory()/("preferences.json" if frozen() else ".cache/preferences.json")
+    return home_folder()/"preferences.json"
 
 
 def load_preferences() -> dict:
@@ -1691,7 +1691,7 @@ class MainWindow(QMainWindow):
             self.fill_models()
             self.choose_model()
         elif m.installed:
-            self.set_model(m.path if Path(m.path).parent != models.resources()/"models" else m.name)
+            self.set_model(m.path if Path(m.path).parent != models.bundled_models() else m.name)
         else:
             self.fill_models()          # keep the current one until the download is complete
             self.download_model(m)

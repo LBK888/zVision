@@ -21,7 +21,7 @@ import uuid
 from . import engine, models
 from .dataset import FILE, Dataset
 from .i18n import Problem
-from .runtime import data_directory, frozen
+from .runtime import frozen, home_folder
 from .storage import atomic_json
 from .train_job import MARK
 
@@ -62,7 +62,7 @@ class Base:
 # ---------------------------------------------------------------- folders
 
 def home() -> Path:
-    return data_directory()/("training" if frozen() else ".cache/training")
+    return home_folder()/"training"
 
 
 def base_folder() -> Path:

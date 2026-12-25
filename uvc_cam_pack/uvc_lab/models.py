@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from .runtime import data_directory, frozen, resources
+from .runtime import bundled_models, home_folder
 
 REPOSITORY = "leobk/zVision"
 SUFFIXES = (".pt", ".onnx", ".engine")
@@ -33,12 +33,12 @@ class Model:
 
 
 def folder() -> Path:
-    return data_directory()/("models" if frozen() else ".cache/models")
+    return home_folder()/"models"
 
 
 def installed() -> list[Model]:
     found = {}
-    for place in (folder(), resources()/"models"):
+    for place in (folder(), bundled_models()):
         if place.is_dir():
             for p in sorted(place.iterdir()):
                 if p.suffix.lower() in SUFFIXES:

@@ -41,6 +41,22 @@ def data_directory() -> Path:
     return Path.cwd()
 
 
+def home_folder() -> Path:
+    """Holds the optional components, downloaded models and trainings.
+
+    A process in the Python of the components is not the EXE and cannot work this out,
+    so the program that starts it says where (see engine.environment).
+    """
+    told = os.environ.get("ZVISION_LAB_HOME")
+    if told:
+        return Path(told)
+    return data_directory() if frozen() else data_directory()/".cache"
+
+
+def bundled_models() -> Path:
+    return Path(os.environ.get("ZVISION_LAB_BUNDLED_MODELS") or resources()/"models")
+
+
 def bootstrap() -> None:
     if not frozen():
         return
@@ -70,11 +86,11 @@ def model_path(configured: str) -> str:
     # Only exact official basenames use bundled fallbacks. Missing custom paths
     # must not silently select a different model with the same basename.
     if path.name == configured:
-        bundled = resources()/"models"/path.name
+        bundled = bundled_models()/path.name
         if bundled.is_file():
             return str(bundled)
         cached = Path(os.environ.get("UVC_LAB_CACHE", ".cache"))/"models"/path.name
-        for place in (data_directory()/("models" if frozen() else ".cache/models")/path.name, cached):
+        for place in (home_folder()/"models"/path.name, cached):
             if place.is_file():
                 return str(place)
     return configured

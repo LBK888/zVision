@@ -12,7 +12,7 @@ zVision Lab was called **UVC Lab** up to version 0.3. It replaces the deprecated
 
 ## Download for Windows
 
-Download **`zVision-Lab-0.5.0-Windows-x64.exe`** from the [release page](https://github.com/LBK888/zVision/releases/tag/zvision-lab-v0.5.0) and run it. Python and FFmpeg are not required. The first start takes a while because the program unpacks itself.
+Download **`zVision-Lab-0.5.1-Windows-x64.exe`** from the [release page](https://github.com/LBK888/zVision/releases/tag/zvision-lab-v0.5.1) and run it. Python and FFmpeg are not required. The first start takes a while because the program unpacks itself.
 
 The program runs on the CPU as downloaded. To use a graphics card and idtracker.ai, choose **Settings and tools → AI components** once. It downloads about 3 GB, needs 12 GB of free space during installation, and does not touch other Python installations. The device list needs the components for NVIDIA GPUs and Intel NPUs.
 

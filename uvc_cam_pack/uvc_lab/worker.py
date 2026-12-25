@@ -194,6 +194,10 @@ class Server:
         sizes = {stream: tracker.cfg.diameter for stream, tracker in finder.trackers.items()}
         return {"best_confidence": None, "frames": frames, "models": [], "device": "cpu", "sizes": sizes}
 
+    def do_components(self, message):
+        """What this process can use. It must agree with what the window shows as installed."""
+        return available()
+
     def do_analyze(self, message):
         from .analysis import AnalysisJob
         config = AppConfig.from_dict(message["config"])
@@ -204,6 +208,13 @@ class Server:
             return str(self.job.run(message.get("infer", True)))
         finally:
             self.job = None
+
+
+def available() -> dict:
+    from . import engine, models
+    command = engine.idtracker_command()
+    return {"engine": str(engine.directory().resolve()), "idtracker": str(Path(command[0]).resolve()) if command else "",
+            "models": sorted(str(Path(m.path).resolve()) for m in models.installed())}
 
 
 def encode(image) -> str:
